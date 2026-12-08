@@ -34,11 +34,30 @@ public class FishingController : MonoBehaviour
     {
         if (hookPrefab == null || rodTip == null) return;
 
-        GameObject newHook = Instantiate(hookPrefab, rodTip.position, rodTip.rotation);
+        // On le fait apparaître 3 mètres devant la caméra pour éviter le bateau !
+        Vector3 spawnPos = rodTip.position + Camera.main.transform.forward * 3f;
+
+        GameObject newHook = Instantiate(hookPrefab, spawnPos, rodTip.rotation);
+
         Rigidbody rb = newHook.GetComponent<Rigidbody>();
         if (rb != null)
         {
-            rb.AddForce(Camera.main.transform.forward * castForce, ForceMode.Impulse);
+            // On force les réglages physiques par le code
+            rb.isKinematic = false;
+            rb.useGravity = true;
+            rb.collisionDetectionMode = CollisionDetectionMode.ContinuousDynamic;
+
+            // ON FORCE LE COLLIDER EN TRIGGER (Au cas où la case n'est pas cochée dans le Prefab)
+            Collider col = newHook.GetComponent<Collider>();
+            if (col != null)
+            {
+                col.isTrigger = true;
+            }
+
+            // On lui donne sa vitesse
+            rb.linearVelocity = Camera.main.transform.forward * castForce;
         }
+
+        Destroy(newHook, 4f);
     }
 }

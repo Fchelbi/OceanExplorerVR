@@ -1,5 +1,5 @@
 using UnityEngine;
-using TMPro; // Pour TextMeshPro
+using TMPro;
 
 public class HookCollision : MonoBehaviour
 {
@@ -7,7 +7,6 @@ public class HookCollision : MonoBehaviour
     private TextMeshProUGUI scoreUI;
     private bool hasCaughtSomething = false;
 
-   
     public static void ResetScore()
     {
         score = 0;
@@ -25,9 +24,10 @@ public class HookCollision : MonoBehaviour
 
     void OnTriggerEnter(Collider other)
     {
-        if (hasCaughtSomething) return;
+        // 💥 LE MOUCHARD : Affiche ce que le harpon touche
+        Debug.Log("💥 Le harpon touche : " + other.gameObject.name + " | Tag : " + other.tag);
 
-        Debug.Log("L'hameçon a touché : " + other.gameObject.name + " | Tag : " + other.tag);
+        if (hasCaughtSomething) return;
 
         if (other.CompareTag("Fish"))
         {
@@ -46,6 +46,7 @@ public class HookCollision : MonoBehaviour
 
         if (other.CompareTag("Water"))
         {
+            // On attend 2 secondes avant de détruire le harpon pour qu'il coule un peu
             Destroy(gameObject, 2f);
         }
     }
