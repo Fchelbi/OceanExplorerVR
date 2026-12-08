@@ -14,13 +14,32 @@ public class RescueTool : MonoBehaviour
     public float throwSpeed = 15f;
     public float pullRange = 12f;
 
+    [Header("Commandes")]
+    public bool keyboardFallback = false;   // Espace / E en secours (désactivé : le simulateur les utilise)
+
     public List<Victim> onBoard = new List<Victim>();
     RescueBuoy currentBuoy;
 
     void Update()
     {
-        if (Input.GetKeyDown(KeyCode.Space)) ThrowBuoy();
-        if (Input.GetKeyDown(KeyCode.E)) PullVictim();
+        bool throwNow = false;
+        bool pullNow = false;
+
+        // Gâchette droite = lancer la bouée, grip droit = tirer la victime
+        if (VRControls.Instance != null)
+        {
+            throwNow = VRControls.Instance.ThrowPressed;
+            pullNow = VRControls.Instance.PullPressed;
+        }
+
+        if (keyboardFallback)
+        {
+            throwNow |= Input.GetKeyDown(KeyCode.Space);
+            pullNow |= Input.GetKeyDown(KeyCode.E);
+        }
+
+        if (throwNow) ThrowBuoy();
+        if (pullNow) PullVictim();
     }
 
     void ThrowBuoy()
@@ -28,7 +47,7 @@ public class RescueTool : MonoBehaviour
         // Bloqué seulement si la bouée est accrochée à une victime
         if (currentBuoy != null && currentBuoy.victim != null)
         {
-            GameManager.Instance.ShowMessage("La bouée est accrochée ! Tire la victime avec E.");
+            GameManager.Instance.ShowMessage("La bouée est accrochée ! Tire la victime avec le grip droit.");
             return;
         }
         if (onBoard.Count >= capacity)
@@ -84,7 +103,7 @@ public class RescueTool : MonoBehaviour
     {
         if (currentBuoy == null || currentBuoy.victim == null)
         {
-            GameManager.Instance.ShowMessage("Lance d'abord la bouée sur une victime (Espace).");
+            GameManager.Instance.ShowMessage("Lance d'abord la bouée sur une victime (gâchette droite).");
             return;
         }
 

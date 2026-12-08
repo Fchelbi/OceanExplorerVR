@@ -17,8 +17,25 @@ public class VehicleController : MonoBehaviour
 
     void Update()
     {
-        moveInput = Input.GetAxis("Vertical");   // flèches haut/bas
-        turnInput = Input.GetAxis("Horizontal"); // flèches gauche/droite
+        // Clavier de secours : flèches seulement (W/A/S/D sont utilisés par le simulateur XR)
+        moveInput = Axis(KeyCode.UpArrow, KeyCode.DownArrow);
+        turnInput = Axis(KeyCode.RightArrow, KeyCode.LeftArrow);
+
+        // Joystick gauche du contrôleur VR
+        if (VRControls.Instance != null)
+        {
+            Vector2 stick = VRControls.Instance.Move;
+            moveInput = Mathf.Clamp(moveInput + stick.y, -1f, 1f);
+            turnInput = Mathf.Clamp(turnInput + stick.x, -1f, 1f);
+        }
+    }
+
+    static float Axis(KeyCode positive, KeyCode negative)
+    {
+        float value = 0f;
+        if (Input.GetKey(positive)) value += 1f;
+        if (Input.GetKey(negative)) value -= 1f;
+        return value;
     }
 
     void FixedUpdate()
