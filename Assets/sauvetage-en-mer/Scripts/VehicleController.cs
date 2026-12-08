@@ -1,4 +1,5 @@
 using UnityEngine;
+using UnityEngine.InputSystem;
 
 public class VehicleController : MonoBehaviour
 {
@@ -17,9 +18,17 @@ public class VehicleController : MonoBehaviour
 
     void Update()
     {
-        // Clavier de secours : flèches seulement (W/A/S/D sont utilisés par le simulateur XR)
-        moveInput = Axis(KeyCode.UpArrow, KeyCode.DownArrow);
-        turnInput = Axis(KeyCode.RightArrow, KeyCode.LeftArrow);
+        // Clavier : I = avancer, K = reculer, J = gauche, L = droite (flèches en secours)
+        Keyboard kb = Keyboard.current;
+        moveInput = 0f;
+        turnInput = 0f;
+        if (kb != null)
+        {
+            if (kb.iKey.isPressed || kb.upArrowKey.isPressed)    moveInput += 1f;
+            if (kb.kKey.isPressed || kb.downArrowKey.isPressed)  moveInput -= 1f;
+            if (kb.lKey.isPressed || kb.rightArrowKey.isPressed) turnInput += 1f;
+            if (kb.jKey.isPressed || kb.leftArrowKey.isPressed)  turnInput -= 1f;
+        }
 
         // Joystick gauche du contrôleur VR
         if (VRControls.Instance != null)
@@ -28,14 +37,6 @@ public class VehicleController : MonoBehaviour
             moveInput = Mathf.Clamp(moveInput + stick.y, -1f, 1f);
             turnInput = Mathf.Clamp(turnInput + stick.x, -1f, 1f);
         }
-    }
-
-    static float Axis(KeyCode positive, KeyCode negative)
-    {
-        float value = 0f;
-        if (Input.GetKey(positive)) value += 1f;
-        if (Input.GetKey(negative)) value -= 1f;
-        return value;
     }
 
     void FixedUpdate()

@@ -1,14 +1,22 @@
 using UnityEngine;
 using UnityEngine.AI;
+using UnityEngine.XR.Interaction.Toolkit;
+using UnityEngine.XR.Interaction.Toolkit.Interactables;
 
-public enum VictimState { Drowning, OnBuoy, Pulled, Climbing, OnBoard, Safe }
+public enum VictimState { Drowning, OnBuoy, Pulled, Climbing, OnBoard, Safe, Held }
 
+[DefaultExecutionOrder(50)]   // après CameraFollow : la victime tenue suit le rayon sans retard
+[RequireComponent(typeof(XRSimpleInteractable))]
 public class Victim : MonoBehaviour
 {
     public VictimState state = VictimState.Drowning;
     public float bobHeight = 0.1f;
     public float bobSpeed = 2f;
     public float pullSpeed = 5f;
+
+    [Header("Prise au rayon (grip / touche G)")]
+    public float holdDistance = 2.5f;       // distance de la main une fois la victime ramenée
+    public float reelSpeed = 5f;            // vitesse à laquelle elle se rapproche (m/s)
 
     [Header("Montée à bord")]
     public Animator climbAnimator;          // l'Animator de l'objet Visual
@@ -40,10 +48,21 @@ public class Victim : MonoBehaviour
     NavMeshAgent agent;
     Collider col;
 
+    XRSimpleInteractable interactable;
+    Transform hand;                         // origine du rayon qui tient la victime
+    float handDistance;
+    bool wasOverVehicle;
+
     void Awake()
     {
         agent = GetComponent<NavMeshAgent>();
         col = GetComponent<Collider>();
+
+        // Le rayon ne peut la prendre qu'une fois la bouée accrochée
+        interactable = GetComponent<XRSimpleInteractable>();
+        interactable.enabled = false;
+        interactable.selectEntered.AddListener(OnRayGrab);
+        interactable.selectExited.AddListener(OnRayRelease);
         phase = Random.Range(0f, 6.28f);
 
         if (climbAnimator != null)
@@ -84,7 +103,19 @@ public class Victim : MonoBehaviour
                 break;
         }
 
-        if (buoy != null && (state == VictimState.OnBuoy || state == VictimState.Pulled))
+        UpdateBuoy();
+    }
+
+    void LateUpdate()
+    {
+        if (state != VictimState.Held) return;
+        UpdateHeld();
+        UpdateBuoy();
+    }
+
+    void UpdateBuoy()
+    {
+        if (buoy != null && (state == VictimState.OnBuoy || state == VictimState.Pulled || state == VictimState.Held))
             buoy.transform.position = transform.position;
     }
 
@@ -93,6 +124,56 @@ public class Victim : MonoBehaviour
         Vector3 p = transform.position;
         p.y = baseY + Mathf.Sin(Time.time * bobSpeed + phase) * bobHeight;
         transform.position = p;
+    }
+
+    // G (grip) appuyé en visant la victime
+    void OnRayGrab(SelectEnterEventArgs args)
+    {
+        if (state != VictimState.OnBuoy) return;
+
+        hand = args.interactorObject.transform;
+        handDistance = Vector3.Distance(hand.position, transform.position);
+        col.isTrigger = true;               // ne pousse pas le véhicule pendant le transport
+        wasOverVehicle = false;
+        state = VictimState.Held;
+        GameManager.Instance.ShowMessage("Victime attrapée ! Garde G appuyé et amène-la au-dessus du véhicule.");
+    }
+
+    void UpdateHeld()
+    {
+        handDistance = Mathf.MoveTowards(handDistance, holdDistance, reelSpeed * Time.deltaTime);
+
+        Vector3 p = hand.position + hand.forward * handDistance;
+        p.y = Mathf.Max(p.y, baseY);        // jamais sous l'eau
+        transform.position = p;
+
+        RescueTool vehicle = GameManager.Instance.ActiveTool;
+        bool over = vehicle != null && vehicle.IsOverVehicle(p);
+        if (over && !wasOverVehicle)
+            GameManager.Instance.ShowMessage("Relâche G pour la déposer à bord.");
+        wasOverVehicle = over;
+    }
+
+    // G relâché : à bord si elle est au-dessus du véhicule, sinon retour à l'eau avec la bouée
+    void OnRayRelease(SelectExitEventArgs args)
+    {
+        if (state != VictimState.Held || args.interactorObject.transform != hand) return;
+
+        hand = null;
+        col.isTrigger = false;
+
+        RescueTool vehicle = GameManager.Instance != null ? GameManager.Instance.ActiveTool : null;
+        if (vehicle != null && vehicle.onBoard.Count < vehicle.capacity && vehicle.IsOverVehicle(transform.position))
+        {
+            tool = vehicle;
+            col.enabled = false;
+            StartClimb();
+            return;
+        }
+
+        state = VictimState.OnBuoy;         // Bob() la remet au niveau de l'eau
+        if (!args.isCanceled && GameManager.Instance != null)
+            GameManager.Instance.ShowMessage("Elle est retombée à l'eau ! Reprends-la avec le rayon et G.");
     }
 
     // Emplacement final de cette victime sur le véhicule
@@ -138,6 +219,7 @@ public class Victim : MonoBehaviour
 
     void UpdateClimbing()
     {
+        if (interactable.enabled) interactable.enabled = false;   // plus attrapable
         climbTimer += Time.deltaTime;
         float t = Mathf.Clamp01(climbTimer / climbDuration);
         Vector3 end = SeatSlot();
@@ -178,6 +260,9 @@ public class Victim : MonoBehaviour
         if (model != null)
             model.localRotation = Quaternion.Euler(0f, standRotY, 0f);
 
+        if (buoy != null) Destroy(buoy.gameObject);
+        buoy = null;
+
         state = VictimState.OnBoard;
         tool.Board(this);
     }
@@ -186,6 +271,8 @@ public class Victim : MonoBehaviour
     {
         buoy = b;
         state = VictimState.OnBuoy;
+        interactable.enabled = true;
+        GameManager.Instance.ShowMessage("Bouée accrochée ! Vise la victime avec le rayon et maintiens G.");
     }
 
     public void StartPull(RescueTool t)

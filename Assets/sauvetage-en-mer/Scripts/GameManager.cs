@@ -22,6 +22,9 @@ public class GameManager : MonoBehaviour
     [Header("Plage")]
     public Transform beachDropPoint;
     public Transform medicalPoint;
+    public BeachBuoy beachBuoy;         // bouée à ramasser avant de choisir un véhicule
+    public GameObject locomotion;       // téléportation et rotation : actives sur la plage seulement
+    public GameObject teleportZone;     // sable où l'on peut se téléporter
 
     [Header("UI")]
     public GameObject choicePanel;
@@ -38,7 +41,10 @@ public class GameManager : MonoBehaviour
     float penalty;
     float messageTimer;
     bool playing;
+    bool hasBuoy;
+    const string BuoyHint = "Téléporte-toi (I ou stick droit) près de la bouée, puis maintiens G pour la prendre.";
     RescueTool activeTool;
+    public RescueTool ActiveTool => activeTool;   // véhicule choisi (null avant le choix)
     Transform currentTarget;
 
     void Awake()
@@ -52,6 +58,11 @@ public class GameManager : MonoBehaviour
         SetVehicleActive(jetski, false);
         endPanel.SetActive(false);
         messageText.text = "";
+
+        // Le menu des véhicules s'ouvre quand le joueur prend la bouée
+        choicePanel.SetActive(false);
+        infoText.text = "";
+        messageText.text = BuoyHint;
 
         scenario = Random.Range(1, 3);   // 1 ou 2
         SpawnScenario();
@@ -75,9 +86,18 @@ public class GameManager : MonoBehaviour
             : "ALERTE : un grand navire est en détresse au large ! Plusieurs personnes sont à l'eau !";
     }
 
+    public void OnBuoyPicked()
+    {
+        if (hasBuoy) return;
+        hasBuoy = true;
+        infoText.text = "";
+        choicePanel.SetActive(true);
+        ShowMessage("Bouée récupérée ! Relâche G et choisis ton véhicule.");
+    }
+
     public void ChooseVehicle(int choice)
     {
-        if (playing) return;
+        if (playing || !hasBuoy) return;
 
         if (choice != scenario)
         {
@@ -87,7 +107,11 @@ public class GameManager : MonoBehaviour
         }
 
         choicePanel.SetActive(false);
+        teleportZone.SetActive(false);
+        locomotion.SetActive(false);             // à bord, le rig suit le véhicule
         activeTool = (choice == 1) ? boat : jetski;
+        beachBuoy.Board(activeTool.buoyPoint);   // la bouée part avec le véhicule
+        activeTool.boardBuoy = beachBuoy.gameObject;
         SetVehicleActive(activeTool, true);
         cameraFollow.target = activeTool.transform;
         playing = true;
@@ -117,7 +141,7 @@ public class GameManager : MonoBehaviour
         if (messageTimer > 0f)
         {
             messageTimer -= Time.deltaTime;
-            if (messageTimer <= 0f) messageText.text = "";
+            if (messageTimer <= 0f) messageText.text = hasBuoy ? "" : BuoyHint;
         }
     }
 
