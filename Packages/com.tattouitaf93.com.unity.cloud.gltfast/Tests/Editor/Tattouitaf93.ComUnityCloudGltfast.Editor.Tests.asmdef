@@ -1,0 +1,14 @@
+{
+    "name": "Tattouitaf93.ComUnityCloudGltfast.Editor.Tests",
+    "references": [
+        "Tattouitaf93.ComUnityCloudGltfast.Editor",
+        "Tattouitaf93.ComUnityCloudGltfast"
+    ],
+    "optionalUnityReferences": [
+        "TestAssemblies"
+    ],
+    "includePlatforms": [
+        "Editor"
+    ],
+    "excludePlatforms": []
+}

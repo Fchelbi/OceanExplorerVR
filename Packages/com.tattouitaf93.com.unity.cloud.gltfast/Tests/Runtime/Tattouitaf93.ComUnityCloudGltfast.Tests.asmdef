@@ -1,0 +1,11 @@
+{
+    "name": "Tattouitaf93.ComUnityCloudGltfast.Tests",
+    "references": [
+        "Tattouitaf93.ComUnityCloudGltfast"
+    ],
+    "optionalUnityReferences": [
+        "TestAssemblies"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": []
+}

@@ -1,0 +1,10 @@
+{
+    "name": "Tattouitaf93.ComUnityCloudGltfast.Editor",
+    "references": [
+      "Tattouitaf93.ComUnityCloudGltfast"
+    ],
+    "includePlatforms": [
+        "Editor"
+    ],
+    "excludePlatforms": []
+}
