@@ -5,7 +5,7 @@ public class TrashSpawner : MonoBehaviour
 
     [SerializeField] private GameObject[] trashPrefabs;
     [SerializeField] private int trashCount = 15;
-    [SerializeField] private float spawnHeight = 6f;
+    [SerializeField] private float spawnHeight = 0.5f;
 
 
     void Start()
@@ -16,7 +16,7 @@ public class TrashSpawner : MonoBehaviour
 
             float x = Random.Range(-12f, 12f);
             float z = Random.Range(-9f, 12f);
-            Vector3 position = new Vector3(x, spawnHeight, z);
+            Vector3 position = transform.position + new Vector3(x, spawnHeight, z);
 
             Instantiate(trashPrefabs[index], position, Quaternion.identity);
         }
