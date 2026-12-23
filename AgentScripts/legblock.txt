@@ -1,0 +1,136 @@
+        // Everything that is not body takes the spine point where it joins the body.
+        for (int p = 0; p < meshes.Length; p++)
+            for (int i = 0; i < verts[p].Length; i++)
+            {
+                int node = nodeOf[p][i];
+                if (!vcore[p][i] && reach[node] < float.MaxValue) vs[p][i] = inherit[node];
+            }
+
+        // Pieces sticking out of the body: connected groups of non-body vertices. A leg sticks out
+        // well beyond the flank; smaller bumps (a wide jaw, a full belly) stay with the spine.
+        var comp = new int[nodes];
+        for (int i = 0; i < nodes; i++) comp[i] = -1;
+        var pieces = new List<List<int>>();
+        var stack = new Stack<int>();
+        for (int i = 0; i < nodes; i++)
+        {
+            if (nodeCore[i] || reach[i] == float.MaxValue || comp[i] >= 0) continue;
+            var list = new List<int>();
+            int id = pieces.Count;
+            comp[i] = id;
+            stack.Push(i);
+            while (stack.Count > 0)
+            {
+                int c = stack.Pop();
+                list.Add(c);
+                for (int e = first[c]; e < first[c + 1]; e++)
+                {
+                    int o = adj[e];
+                    if (!nodeCore[o] && reach[o] < float.MaxValue && comp[o] < 0) { comp[o] = id; stack.Push(o); }
+                }
+            }
+            pieces.Add(list);
+        }
+
+        bool IsLeg(List<int> piece)
+        {
+            if (piece.Count < 20) return false;
+            float far = 0f, sSum = 0f;
+            foreach (int nd in piece) { far = Mathf.Max(far, reach[nd]); sSum += inherit[nd]; }
+            float sAvg = sSum / piece.Count;
+            return far >= RadiusAt(sAvg) * 0.9f && sAvg > 0.05f * L && sAvg < 0.75f * L;
+        }
+
+        // A piece holding two legs (joined along the flank) is split along the body.
+        var legNodes = new List<List<int>>();
+        foreach (var piece in pieces)
+        {
+            if (!IsLeg(piece)) continue;
+            float minS = float.MaxValue, maxS = float.MinValue;
+            foreach (int nd in piece) { minS = Mathf.Min(minS, inherit[nd]); maxS = Mathf.Max(maxS, inherit[nd]); }
+            if (maxS - minS <= 0.18f * L) { legNodes.Add(piece); continue; }
+            float c0 = minS, c1 = maxS;
+            for (int iter = 0; iter < 12; iter++)
+            {
+                float s0 = 0f, s1 = 0f; int n0 = 0, n1 = 0;
+                float mid = 0.5f * (c0 + c1);
+                foreach (int nd in piece) { if (inherit[nd] < mid) { s0 += inherit[nd]; n0++; } else { s1 += inherit[nd]; n1++; } }
+                if (n0 > 0) c0 = s0 / n0;
+                if (n1 > 0) c1 = s1 / n1;
+            }
+            float split = 0.5f * (c0 + c1);
+            var front = piece.FindAll(nd => inherit[nd] < split);
+            var back = piece.FindAll(nd => inherit[nd] >= split);
+            if (IsLeg(front)) legNodes.Add(front);
+            if (IsLeg(back)) legNodes.Add(back);
+        }
+        legNodes.Sort((x, y) => y.Count.CompareTo(x.Count));
+        if (legNodes.Count > 4) legNodes.RemoveRange(4, legNodes.Count - 4);
+
+        // Each leg turns about its hip: the ring where it joins the body.
+        var nodeLeg = new int[nodes];
+        var nodeLegW = new float[nodes];
+        for (int i = 0; i < nodes; i++) nodeLeg[i] = -1;
+        var legs = new List<Leg>();
+        var hipS = new List<float>();
+        foreach (var leg in legNodes)
+        {
+            float far = 0f;
+            foreach (int nd in leg) far = Mathf.Max(far, reach[nd]);
+            Vector3 ring = Vector3.zero, tip = Vector3.zero;
+            float ringS = 0f;
+            int ringN = 0, tipN = 0;
+            foreach (int nd in leg)
+            {
+                if (reach[nd] <= far * 0.12f) { ring += nodePos[nd]; ringS += inherit[nd]; ringN++; }
+                if (reach[nd] >= far * 0.7f) { tip += nodePos[nd]; tipN++; }
+            }
+            if (ringN == 0 || tipN == 0) continue;
+            Vector3 hip = ring / ringN;
+            float s = ringS / ringN;
+            tip /= tipN;
+            int k = SegAt(s);
+            Vector2 onSpine = Vector2.Lerp(rig.plane[k], rig.plane[k + 1], Mathf.Clamp01(s / ds - k));
+            var hip2 = new Vector2(Vector3.Dot(hip, a1), Vector3.Dot(hip, a2));
+            float side = Vector2.Dot(hip2 - onSpine, segRight[k]) >= 0f ? 1f : -1f;
+
+            Vector3 restDir = Vector3.ProjectOnPlane(tip - hip, up);
+            Vector3 back = -TangentAt(s);
+            Vector3 outward = Vector3.Cross(up, -back).normalized * side;   // right of forward, times side
+            Vector3 tuck = (back * Mathf.Cos(18f * Mathf.Deg2Rad) + outward * Mathf.Sin(18f * Mathf.Deg2Rad)).normalized;
+            float angle = restDir.sqrMagnitude > 1e-12f ? Vector3.SignedAngle(restDir, tuck, up) : 0f;
+            angle = Mathf.Clamp(angle, -maxLegFold, maxLegFold);
+            int parent = Mathf.Clamp(Mathf.RoundToInt(s / L * (nb - 1)), 0, nb - 1);
+            Quaternion pr = rig.restRot[parent];
+            int index = legs.Count;
+            legs.Add(new Leg
+            {
+                parentBone = parent,
+                hip = hip,
+                fold = Quaternion.Inverse(pr) * Quaternion.AngleAxis(angle, up) * pr,
+                side = side,
+            });
+            hipS.Add(s);
+            foreach (int nd in leg)
+            {
+                nodeLeg[nd] = index;
+                nodeLegW[nd] = Smooth01(reach[nd] / (far * 0.35f));
+            }
+        }
+        if (legs.Count > 1)
+        {
+            float mid = 0.5f * (Mathf.Min(hipS.ToArray()) + Mathf.Max(hipS.ToArray()));
+            for (int l = 0; l < legs.Count; l++) legs[l].hind = hipS[l] > mid;
+        }
+        rig.legs = legs.ToArray();
+        var legOf = new int[meshes.Length][];
+        for (int p = 0; p < meshes.Length; p++)
+        {
+            legOf[p] = new int[verts[p].Length];
+            for (int i = 0; i < legOf[p].Length; i++)
+            {
+                int node = nodeOf[p][i];
+                legOf[p][i] = vcore[p][i] ? -1 : nodeLeg[node];
+                vleg[p][i] = legOf[p][i] >= 0 ? nodeLegW[node] : 0f;
+            }
+        }
