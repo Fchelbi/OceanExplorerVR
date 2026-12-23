@@ -1,0 +1,40 @@
+using UnityEngine;
+
+public class FishingController : MonoBehaviour
+{
+    public GameObject hookPrefab;
+    public float castForce = 15f;
+
+    void Start()
+    {
+        HookCollision.ResetScore();
+    }
+
+    void Update()
+    {
+        // Détecte le clic (ou la gâchette du contrôleur)
+        if (Input.GetMouseButtonDown(0))
+        {
+            Debug.Log("Clic détecté ! Je lance le harpon.");
+            CastLine();
+        }
+    }
+
+    void CastLine()
+    {
+        if (hookPrefab == null) return;
+
+        // IL DOIT Y AVOIR transform.position ET transform.forward ICI
+        Vector3 spawnPos = transform.position + transform.forward * 2f;
+        GameObject newHook = Instantiate(hookPrefab, spawnPos, transform.rotation);
+
+        Rigidbody rb = newHook.GetComponent<Rigidbody>();
+        if (rb != null)
+        {
+            // ET ICI AUSSI
+            rb.linearVelocity = transform.forward * castForce;
+        }
+
+        Destroy(newHook, 4f);
+    }
+}

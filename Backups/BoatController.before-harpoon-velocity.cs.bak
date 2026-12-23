@@ -1,0 +1,65 @@
+using UnityEngine;
+
+public class BoatController : MonoBehaviour
+{
+    public float moveSpeed = 10f;
+    public float turnSpeed = 50f;
+
+    [Header("Hauteur du bateau (Y)")]
+    public float hauteurFixe = 0.66f; // <-- Change cette valeur pour la hauteur de TON bateau !
+
+    [Header("Limites de la piscine")]
+    public float minX = -25.8f;
+    public float maxX = 36.2f;
+    public float minZ = -34.05f;
+    public float maxZ = 17.95f;
+
+    private Vector3 previousPosition;
+    private Quaternion previousRotation;
+
+    public Vector3 LinearVelocity { get; private set; }
+    public Vector3 AngularVelocity { get; private set; }
+
+    void Awake()
+    {
+        previousPosition = transform.position;
+        previousRotation = transform.rotation;
+    }
+
+    void Update()
+    {
+        // Mouvement
+        float move = Input.GetAxis("Vertical") * moveSpeed * Time.deltaTime;
+        float turn = Input.GetAxis("Horizontal") * turnSpeed * Time.deltaTime;
+
+        transform.Translate(0, 0, move);
+        transform.Rotate(0, turn, 0);
+
+        // Limites de la piscine
+        float clampedX = Mathf.Clamp(transform.position.x, minX, maxX);
+        float clampedZ = Mathf.Clamp(transform.position.z, minZ, maxZ);
+
+        // LA LIGNE MAGIQUE : On force la position Y à rester bloquée sur 'hauteurFixe'
+        transform.position = new Vector3(clampedX, hauteurFixe, clampedZ);
+
+        var deltaTime = Time.deltaTime;
+        if (deltaTime > 0f)
+        {
+            LinearVelocity = (transform.position - previousPosition) / deltaTime;
+
+            var rotationDelta = transform.rotation * Quaternion.Inverse(previousRotation);
+            rotationDelta.ToAngleAxis(out var angleDegrees, out var rotationAxis);
+            if (angleDegrees > 180f)
+                angleDegrees -= 360f;
+            AngularVelocity = rotationAxis * (angleDegrees * Mathf.Deg2Rad / deltaTime);
+        }
+
+        previousPosition = transform.position;
+        previousRotation = transform.rotation;
+    }
+
+    public Vector3 GetVelocityAtPoint(Vector3 worldPoint)
+    {
+        return LinearVelocity + Vector3.Cross(AngularVelocity, worldPoint - transform.position);
+    }
+}

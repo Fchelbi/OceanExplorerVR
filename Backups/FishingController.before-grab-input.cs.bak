@@ -1,0 +1,110 @@
+using UnityEngine;
+using UnityEngine.InputSystem;
+
+public class FishingController : MonoBehaviour
+{
+    [SerializeField] private GameObject hookPrefab;
+    [SerializeField] private Transform launchTransform;
+    [SerializeField] private float castForce = 15f;
+    [SerializeField] private float launchOffset = 0.65f;
+    [SerializeField] private float hookLifetime = 4f;
+
+    private InputAction rightActivateAction;
+
+    private void Awake()
+    {
+        ResolveRightController();
+        ResolveRightTriggerAction();
+    }
+
+    private void Update()
+    {
+        var rightTriggerPressed = rightActivateAction != null && rightActivateAction.WasPressedThisFrame();
+        var mouseFallbackPressed = Input.GetMouseButtonDown(0);
+
+        if (rightTriggerPressed || mouseFallbackPressed)
+            CastLine();
+    }
+
+    private void ResolveRightController()
+    {
+        if (launchTransform != null)
+            return;
+
+        var hierarchy = transform.root.GetComponentsInChildren<Transform>(true);
+        foreach (var child in hierarchy)
+        {
+            if (child.name == "Right Controller")
+            {
+                launchTransform = child;
+                return;
+            }
+        }
+
+        if (Camera.main != null)
+            launchTransform = Camera.main.transform;
+    }
+
+    private void ResolveRightTriggerAction()
+    {
+        var actionAssets = Resources.FindObjectsOfTypeAll<InputActionAsset>();
+        foreach (var actionAsset in actionAssets)
+        {
+            if (actionAsset.name != "XRI Default Input Actions")
+                continue;
+
+            var rightInteractionMap = actionAsset.FindActionMap("XRI Right Interaction", false);
+            if (rightInteractionMap != null)
+                rightActivateAction = rightInteractionMap.FindAction("Activate", false);
+
+            break;
+        }
+    }
+
+    private void CastLine()
+    {
+        if (hookPrefab == null || launchTransform == null)
+        {
+            Debug.LogWarning("FishingController needs a harpoon prefab and a right controller pose.", this);
+            return;
+        }
+
+        var direction = launchTransform.forward.normalized;
+        var spawnPosition = launchTransform.position + direction * launchOffset;
+        var spawnRotation = Quaternion.LookRotation(direction, launchTransform.up);
+        var newHook = Instantiate(hookPrefab, spawnPosition, spawnRotation);
+
+        var hookCollider = newHook.GetComponent<Collider>();
+        if (hookCollider == null)
+        {
+            hookCollider = newHook.AddComponent<BoxCollider>();
+            ((BoxCollider)hookCollider).size = new Vector3(0.28f, 0.2f, 1.2f);
+        }
+        hookCollider.isTrigger = true;
+
+        if (newHook.GetComponentInChildren<HookCollision>() == null)
+            newHook.AddComponent<HookCollision>();
+
+        var rb = newHook.GetComponent<Rigidbody>();
+        if (rb == null)
+            rb = newHook.GetComponentInChildren<Rigidbody>();
+
+        if (rb == null)
+            rb = newHook.AddComponent<Rigidbody>();
+
+        rb.isKinematic = false;
+        rb.useGravity = true;
+        rb.collisionDetectionMode = CollisionDetectionMode.ContinuousDynamic;
+        rb.interpolation = RigidbodyInterpolation.Interpolate;
+
+        var inheritedBoatVelocity = Vector3.zero;
+        var boatController = launchTransform.GetComponentInParent<BoatController>();
+        if (boatController != null)
+            inheritedBoatVelocity = boatController.GetVelocityAtPoint(spawnPosition);
+
+        rb.linearVelocity = direction * castForce + inheritedBoatVelocity;
+        rb.WakeUp();
+
+        Destroy(newHook, hookLifetime);
+    }
+}

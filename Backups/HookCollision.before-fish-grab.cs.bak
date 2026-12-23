@@ -1,0 +1,71 @@
+using TMPro;
+using UnityEngine;
+
+public class HookCollision : MonoBehaviour
+{
+    private static int score;
+    private TextMeshProUGUI scoreUI;
+    private bool hasCaughtSomething;
+
+    public static void ResetScore()
+    {
+        score = 0;
+    }
+
+    private void Start()
+    {
+        var textObject = GameObject.Find("ScoreText");
+        if (textObject != null)
+        {
+            scoreUI = textObject.GetComponent<TextMeshProUGUI>();
+            UpdateUI();
+        }
+    }
+
+    private void OnTriggerEnter(Collider other)
+    {
+        if (hasCaughtSomething)
+            return;
+
+        if (TryGetFishRoot(other, out var fishRoot))
+        {
+            hasCaughtSomething = true;
+            Destroy(fishRoot);
+            score += 50;
+            UpdateUI();
+            Destroy(gameObject);
+            return;
+        }
+
+        if (other.CompareTag("Water"))
+            Destroy(gameObject, 2f);
+    }
+
+    private static bool TryGetFishRoot(Collider other, out GameObject fishRoot)
+    {
+        var fishAI = other.GetComponentInParent<FishAI>();
+        if (fishAI != null)
+        {
+            fishRoot = fishAI.gameObject;
+            return true;
+        }
+
+        for (var current = other.transform; current != null; current = current.parent)
+        {
+            if (!current.CompareTag("Fish"))
+                continue;
+
+            fishRoot = current.gameObject;
+            return true;
+        }
+
+        fishRoot = null;
+        return false;
+    }
+
+    private void UpdateUI()
+    {
+        if (scoreUI != null)
+            scoreUI.text = "Score: " + score;
+    }
+}

@@ -1,61 +1,205 @@
 using UnityEngine;
-using TMPro;
+using UnityEngine.AI;
+
 
 public class HookCollision : MonoBehaviour
 {
-    private static int score = 0;
-    private TextMeshProUGUI scoreUI;
-    private bool hasCaughtSomething = false;
+    [Header("Catch Assist")]
+    [Tooltip("Forgiving detection radius around the harpoon tip while flying so near-misses still catch fish.")]
+    [SerializeField, Range(0.15f, 2.0f)] private float assistCatchRadius = 0.72f;
 
-    public static void ResetScore()
+    private bool hasCaughtSomething;
+    private readonly Collider[] overlapBuffer = new Collider[12];
+    private Rigidbody hookBody;
+
+    private void Awake()
     {
-        score = 0;
+        hookBody = GetComponent<Rigidbody>();
+        if (hookBody == null)
+            hookBody = GetComponentInChildren<Rigidbody>();
     }
 
-    void Start()
+    private void FixedUpdate()
     {
-        GameObject textObj = GameObject.Find("ScoreText");
-        if (textObj != null)
-        {
-            scoreUI = textObj.GetComponent<TextMeshProUGUI>();
-            UpdateUI();
-        }
+        if (hasCaughtSomething || (hookBody != null && hookBody.isKinematic))
+            return;
+
+        // Generous proximity check while flying so fast-moving fish are much easier to catch.
+        if (TryCatchNearbyFish(assistCatchRadius))
+            return;
     }
 
-    void OnTriggerEnter(Collider other)
+    private void OnTriggerEnter(Collider other)
     {
-        // 💥 LE MOUCHARD : Affiche ce que le harpon touche
-        Debug.Log("💥 Le harpon touche : " + other.gameObject.name + " | Tag : " + other.tag);
+        if (hasCaughtSomething || (hookBody != null && hookBody.isKinematic))
+            return;
 
-        if (hasCaughtSomething) return;
-
-        if (other.CompareTag("Fish"))
+        if (TryGetFishRoot(other, out var fishRoot))
         {
-            hasCaughtSomething = true;
-            Debug.Log("🎉 POISSON ATTRAPÉ !");
+            var fishAI = fishRoot.GetComponent<FishAI>();
+            if (fishAI != null && !fishAI.enabled)
+                return;
 
-            if (other.transform.parent != null)
-                Destroy(other.transform.parent.gameObject);
-            else
-                Destroy(other.gameObject);
-
-            score += 50;
-            UpdateUI();
-            Destroy(gameObject);
+            CatchFish(fishRoot);
+            return;
         }
 
         if (other.CompareTag("Water"))
         {
-            // On attend 2 secondes avant de détruire le harpon pour qu'il coule un peu
-            Destroy(gameObject, 2f);
+            // Give a small grace radius near the surface before bouncing back on water.
+            if (TryCatchNearbyFish(assistCatchRadius * 1.35f))
+                return;
+
+            var fishingController = FindAnyObjectByType<FishingController>();
+            if (fishingController != null)
+                fishingController.RequestHarpoonRetraction(transform.root);
+            else
+                Destroy(gameObject, 2f);
         }
     }
 
-    void UpdateUI()
+    private bool TryCatchNearbyFish(float radius)
     {
-        if (scoreUI != null)
+        int hitCount = Physics.OverlapSphereNonAlloc(
+            transform.position,
+            radius,
+            overlapBuffer,
+            Physics.DefaultRaycastLayers,
+            QueryTriggerInteraction.Collide);
+
+        for (int i = 0; i < hitCount; i++)
         {
-            scoreUI.text = "Score: " + score;
+            Collider candidate = overlapBuffer[i];
+            if (candidate == null)
+                continue;
+
+            if (!TryGetFishRoot(candidate, out var fishRoot))
+                continue;
+
+            // Ignore fish that have already been caught.
+            var fishAI = fishRoot.GetComponent<FishAI>();
+            if (fishAI != null && !fishAI.enabled)
+                continue;
+
+            CatchFish(fishRoot);
+            return true;
         }
+
+        return false;
+    }
+
+    private void CatchFish(GameObject fishRoot)
+    {
+        Vector3 impactDir = hookBody != null && hookBody.linearVelocity.sqrMagnitude > 0.01f
+            ? hookBody.linearVelocity.normalized
+            : transform.forward;
+
+        PrepareFishForRecovery(fishRoot, impactDir);
+        hasCaughtSomething = true;
+        StopAtImpact();
+    }
+
+    private void StopAtImpact()
+    {
+        if (hookBody == null)
+        {
+            hookBody = GetComponent<Rigidbody>();
+            if (hookBody == null)
+                hookBody = GetComponentInChildren<Rigidbody>();
+        }
+
+        if (hookBody != null)
+        {
+            hookBody.linearVelocity = Vector3.zero;
+            hookBody.angularVelocity = Vector3.zero;
+            hookBody.useGravity = false;
+            hookBody.isKinematic = true;
+        }
+
+        foreach (var collider in GetComponentsInChildren<Collider>())
+            collider.enabled = false;
+
+        var fishingController = FindAnyObjectByType<FishingController>();
+        if (fishingController != null)
+            fishingController.PlayImpactHaptic(transform.root);
+
+        Destroy(gameObject, 0.28f);
+    }
+
+    private static bool TryGetFishRoot(Collider other, out GameObject fishRoot)
+    {
+        var fishAI = other.GetComponentInParent<FishAI>();
+        if (fishAI != null)
+        {
+            fishRoot = fishAI.gameObject;
+            return true;
+        }
+
+        for (var current = other.transform; current != null; current = current.parent)
+        {
+            if (!current.CompareTag("Fish"))
+                continue;
+
+            fishRoot = current.gameObject;
+            return true;
+        }
+
+        fishRoot = null;
+        return false;
+    }
+
+    private static void PrepareFishForRecovery(GameObject fishRoot, Vector3 impactDirection)
+    {
+        var fishAI = fishRoot.GetComponent<FishAI>();
+        if (fishAI != null)
+            fishAI.enabled = false;
+
+        var agents = fishRoot.GetComponentsInChildren<NavMeshAgent>(true);
+        foreach (var agent in agents)
+        {
+            if (agent.enabled)
+            {
+                agent.isStopped = true;
+                agent.enabled = false;
+            }
+        }
+
+        var animators = fishRoot.GetComponentsInChildren<Animator>(true);
+        foreach (var animator in animators)
+        {
+            animator.speed = 0f;
+            animator.enabled = false;
+        }
+
+        var body = fishRoot.GetComponent<Rigidbody>();
+        if (body == null)
+            body = fishRoot.AddComponent<Rigidbody>();
+
+        body.linearVelocity = Vector3.zero;
+        body.angularVelocity = Vector3.zero;
+        body.useGravity = false;
+        body.isKinematic = true;
+        body.interpolation = RigidbodyInterpolation.Interpolate;
+
+        var grabInteractable = fishRoot.GetComponent<UnityEngine.XR.Interaction.Toolkit.Interactables.XRGrabInteractable>();
+        if (grabInteractable == null)
+            grabInteractable = fishRoot.AddComponent<UnityEngine.XR.Interaction.Toolkit.Interactables.XRGrabInteractable>();
+
+        grabInteractable.movementType = UnityEngine.XR.Interaction.Toolkit.Interactables.XRBaseInteractable.MovementType.Instantaneous;
+        grabInteractable.throwOnDetach = false;
+
+        Transform playerOrBoatRef = Camera.main != null ? Camera.main.transform : null;
+        if (playerOrBoatRef == null)
+        {
+            var boat = FindAnyObjectByType<BoatController>();
+            if (boat != null)
+                playerOrBoatRef = boat.transform;
+        }
+
+        var reaction = fishRoot.GetComponent<CaughtFishReaction>();
+        if (reaction == null)
+            reaction = fishRoot.AddComponent<CaughtFishReaction>();
+
+        reaction.Play(impactDirection, playerOrBoatRef);
     }
 }
