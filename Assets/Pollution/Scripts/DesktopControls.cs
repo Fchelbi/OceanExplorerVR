@@ -88,6 +88,7 @@ public class DesktopControls : MonoBehaviour
         var sim = XRInteractionSimulator.instance;
         if (sim != null) sim.gameObject.SetActive(!on);                  // pause / resume the simulator
         foreach (Behaviour b in poseDrivers) if (b != null) b.enabled = !on;
+        if (DetectorDevice.Instance != null) DetectorDevice.Instance.SetDesktopView(on, head.transform);   // bottom left of the view
 
         if (on)
         {
@@ -197,11 +198,20 @@ public class DesktopControls : MonoBehaviour
                 float score = angle + to.magnitude * 2f;                           // in the crosshair first
                 if (score < bestScore) { bestScore = score; best = t; }
             }
+        // The metal detector on the sand can be taken with G too.
+        DetectorDevice d = DetectorDevice.Instance;
+        if (d != null && !d.Held)
+        {
+            Vector3 to = d.transform.position - eye.position;
+            float angle = Vector3.Angle(eye.forward, to);
+            if (to.magnitude <= reach && angle <= grabAngle && angle + to.magnitude * 2f < bestScore) best = d.gameObject;
+        }
         return best;
     }
 
     void Grab(GameObject trash)
     {
+        if (trash.TryGetComponent(out DetectorDevice detector)) { detector.TakeDesktop(head.transform); target = null; return; }
         if (!trash.TryGetComponent(out carried)) return;
         carriedObject = trash;
         carriedGrab = trash.GetComponent<XRGrabInteractable>();
@@ -272,6 +282,7 @@ public class DesktopControls : MonoBehaviour
             GUI.Label(center, "<color=white>+</color>", crossStyle);
 
         string hint = carried != null ? "Relâche G pour lancer"
+                    : target != null && target.GetComponent<DetectorDevice>() != null ? "G : prendre le détecteur"
                     : target != null ? $"G : prendre ({French(target.tag)})" : null;
         if (hint != null)
             GUI.Box(new Rect(Screen.width / 2f - 110, Screen.height / 2f + 24, 220, 24), hint, smallStyle);
