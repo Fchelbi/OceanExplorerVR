@@ -213,7 +213,7 @@ public static class DecorDetaille
 
     /// <summary>
     /// Ponton : vraies planches séparées (clouées), longerons, traverses, poteaux en bois avec cordes,
-    /// main courante en corde du côté opposé à la boule, anneau d'amarrage, taquet, échelle.
+    /// poteaux bas pour ne pas cacher la bouée, amarre qui plonge dans l'eau, anneau d'amarrage, taquet, échelle.
     /// Repère local du ponton : plancher de x -1 à 1, z -3,5 à 3,5, dessus à y 0,30 (le joueur marche dessus).
     /// </summary>
     public static int ConstruirePonton(Transform ponton)
@@ -253,35 +253,30 @@ public static class DecorDetaille
             m.Pave(3, new Vector3(0, dessus - ep - 0.22f, z), new Vector3(2.0f, 0.12f, 0.12f));
 
         // ---- poteaux : aux mêmes z que les anciens pieux, au bord du plancher, dépassant de 65 cm
-        var hautsGauche = new List<Vector3>();
         foreach (float x in new[] { -1.07f, 1.07f })
             foreach (float z in new[] { -3f, -1f, 1f, 3f })
             {
                 float rr = 0.1f;
-                var b = new Vector3(x, -2.25f, z); var t = new Vector3(x, 0.92f, z);
+                float th = x < 0 ? 0.33f : 0.52f;   // côté bouée « Plonger » : têtes de pieux à ras du plancher, pour ne pas la cacher
+                var b = new Vector3(x, -2.25f, z); var t = new Vector3(x, th, z);
                 m.Cylindre(0, b, t, rr, 8);
-                m.Revolution(3, new[] { V(rr, 0.92f), V(rr * 0.55f, 1.0f), V(0, 1.02f) }, 8, 0, new Vector3(x, 0, z));   // tête biseautée
+                m.Revolution(3, new[] { V(rr, th), V(rr * 0.55f, th + 0.08f), V(0, th + 0.1f) }, 8, 0, new Vector3(x, 0, z));   // tête biseautée
                 m.Pave(4, new Vector3(x * 0.96f, dessus - 0.12f, z), new Vector3(0.05f, 0.05f, 0.05f));                // boulon
-                for (int k = 0; k < 3; k++)                                                                           // tours de corde
-                    m.Anneau(5, new Vector3(x, 0.72f + k * 0.045f, z), rr + 0.018f, 0.02f, 10, 5);
-                if (x < 0) hautsGauche.Add(new Vector3(x, 0.8f, z));
+                if (x > 0) for (int k = 0; k < 3; k++)                                                                 // tours de corde
+                    m.Anneau(5, new Vector3(x, 0.38f + k * 0.04f, z), rr + 0.018f, 0.02f, 10, 5);
                 // algues / usure au niveau de l'eau
                 m.Cylindre(2, new Vector3(x, -0.55f, z), new Vector3(x, -0.25f, z), rr + 0.012f, 8);
             }
-        // ---- main courante en corde (côté -x), qui pend entre les poteaux
-        for (int i = 0; i + 1 < hautsGauche.Count; i++)
+        // ---- amarre : de l'anneau du dernier poteau côté boule jusque dans l'eau (pas de main courante : elle cachait la bouée)
         {
             var pts = new List<Vector3>();
-            for (int k = 0; k <= 10; k++)
-            {
-                float u = k / 10f;
-                pts.Add(Vector3.Lerp(hautsGauche[i], hautsGauche[i + 1], u) + Vector3.down * (0.14f * 4f * u * (1 - u)) + Vector3.right * 0.11f);
-            }
-            m.Tube(5, pts, 0.024f, 6);
+            var depart = new Vector3(1.19f, 0.36f, 3f); var fin = new Vector3(2.6f, -0.45f, 4.6f);
+            for (int k = 0; k <= 10; k++) { float u = k / 10f; pts.Add(Vector3.Lerp(depart, fin, u) + Vector3.down * (0.25f * 4f * u * (1 - u))); }
+            m.Tube(5, pts, 0.026f, 6);
         }
         // ---- anneau d'amarrage côté boule et taquet avec corde enroulée
-        m.Anneau(4, new Vector3(1.19f, 0.55f, 1f), 0.09f, 0.014f, 12, 5, Quaternion.Euler(0, 0, 90));
-        m.Pave(4, new Vector3(1.16f, 0.62f, 1f), new Vector3(0.04f, 0.06f, 0.06f));
+        m.Anneau(4, new Vector3(1.19f, 0.36f, 3f), 0.09f, 0.014f, 12, 5, Quaternion.Euler(0, 0, 90));
+        m.Pave(4, new Vector3(1.16f, 0.43f, 3f), new Vector3(0.04f, 0.06f, 0.06f));
         m.Pave(4, new Vector3(0.7f, dessus + 0.02f, 2.6f), new Vector3(0.08f, 0.04f, 0.3f));      // taquet
         m.Pave(4, new Vector3(0.7f, dessus + 0.06f, 2.6f), new Vector3(0.06f, 0.04f, 0.42f));
         for (int k = 0; k < 4; k++)                                                                 // rouleau de corde
@@ -377,6 +372,108 @@ public static class DecorDetaille
         Poser(groupe, "Rocher détaillé", mesh, mats, true);
         foreach (var n in new[] { "Rocher Base", "Rocher Bloc 1", "Rocher Bloc 2", "Rocher Bloc 3" }) Desactiver(groupe.Find(n));
         EditorSceneManager.MarkSceneDirty(phare.gameObject.scene);
+        return tris;
+    }
+
+    // ================================================================ BOUÉES
+    [MenuItem("OceanExplorer/Décor/4 - Bouées détaillées")]
+    public static void MenuBouees() { Debug.Log("Bouées : " + ConstruireBouees() + " triangles par bouée"); }
+
+    /// <summary>
+    /// Vraie bouée marine : flotteur rouge et blanc avec défense en caoutchouc, pont, structure en treillis
+    /// (4 montants, cerclages, croisillons), plateforme, petite lanterne jaune lumineuse et anneau de levage.
+    /// Même maillage pour « Plonger » et « Remonter ». Textes, colliders, scripts et sons inchangés.
+    /// </summary>
+    public static int ConstruireBouees()
+    {
+        // 0 rouge, 1 blanc, 2 métal sombre, 3 caoutchouc, 4 lumière jaune, 5 laiton, 6 coque sous l'eau
+        var mats = new[]
+        {
+            Existant("PhareRouge"), Existant("PhareBlanc"), Existant("MetalSombre"),
+            Mat("Caoutchouc", new Color(0.1f, 0.1f, 0.11f), 0.3f),
+            Mat("BoueeLumiere", new Color(1f, 0.79f, 0.24f), 0.8f, 0f, new Color(1.6f, 1.05f, 0.3f)),
+            Mat("Laiton", new Color(0.78f, 0.6f, 0.26f), 0.65f, 0.8f),
+            Mat("CoqueSombre", new Color(0.35f, 0.1f, 0.09f), 0.35f),
+        };
+        var m = new MaillageLowPoly(mats.Length);
+        const int seg = 16;
+        // ---- flotteur : quille sombre, corps rouge, bande blanche, épaule rouge, pont
+        m.Revolution(6, new[] { V(0f, -0.24f), V(0.2f, -0.24f), V(0.34f, -0.16f), V(0.42f, -0.04f), V(0.44f, 0.04f) }, seg);
+        m.Revolution(0, new[] { V(0.44f, 0.04f), V(0.46f, 0.14f), V(0.46f, 0.26f) }, seg);
+        m.Revolution(1, new[] { V(0.46f, 0.26f), V(0.455f, 0.36f) }, seg);
+        m.Revolution(0, new[] { V(0.455f, 0.36f), V(0.43f, 0.45f), V(0.36f, 0.5f), V(0.36f, 0.53f), V(0f, 0.53f) }, seg);
+        // ---- défense en caoutchouc et petits taquets de la défense
+        m.Anneau(3, new Vector3(0, 0.2f, 0), 0.475f, 0.045f, 20, 6);
+        for (int i = 0; i < 8; i++)
+        {
+            var q = Quaternion.Euler(0, i * 45f + 22.5f, 0);
+            m.Pave(2, q * new Vector3(0, 0.2f, 0.47f), new Vector3(0.05f, 0.11f, 0.03f), q);
+        }
+        // ---- pont : liston métallique et 2 œillets de levage
+        m.Anneau(2, new Vector3(0, 0.525f, 0), 0.36f, 0.018f, 20, 5);
+        foreach (float a in new[] { 90f, 270f })
+        {
+            var q = Quaternion.Euler(0, a, 0);
+            m.Anneau(5, q * new Vector3(0, 0.585f, 0.33f), 0.05f, 0.012f, 10, 5, q * Quaternion.Euler(0, 0, 0) * Quaternion.Euler(0, 90, 0) * Quaternion.Euler(90, 0, 0));
+            m.Pave(2, q * new Vector3(0, 0.54f, 0.33f), new Vector3(0.08f, 0.025f, 0.05f), q);
+        }
+        // ---- structure en treillis : 4 montants, 2 cerclages, croisillons
+        var bas = new Vector3[4]; var haut = new Vector3[4]; var mi = new Vector3[4];
+        for (int i = 0; i < 4; i++)
+        {
+            var q = Quaternion.Euler(0, i * 90f + 45f, 0);
+            bas[i] = q * new Vector3(0, 0.53f, 0.27f); haut[i] = q * new Vector3(0, 1.3f, 0.13f);
+            mi[i] = Vector3.Lerp(bas[i], haut[i], 0.5f);
+            m.Cylindre(0, bas[i], haut[i], 0.025f, 6);
+            m.Pave(2, bas[i] + Vector3.up * 0.015f, new Vector3(0.07f, 0.03f, 0.07f), q);   // pied boulonné
+        }
+        m.Anneau(1, new Vector3(0, 0.915f, 0), 0.2f, 0.02f, 16, 5);
+        m.Anneau(0, new Vector3(0, 1.12f, 0), 0.16f, 0.018f, 16, 5);
+        for (int i = 0; i < 4; i++)
+        {
+            int j = (i + 1) % 4;
+            m.Cylindre(2, bas[i], mi[j], 0.012f, 5);
+            m.Cylindre(2, bas[j], mi[i], 0.012f, 5);
+        }
+        // ---- plaque de marque blanche et rouge entre les montants (repère de jour)
+        for (int i = 0; i < 4; i++)
+        {
+            var q = Quaternion.Euler(0, i * 90f, 0);
+            m.Pave(1, q * new Vector3(0, 1.0f, 0.15f), new Vector3(0.2f, 0.14f, 0.012f), q);
+            m.Pave(0, q * new Vector3(0, 1.0f, 0.157f), new Vector3(0.2f, 0.045f, 0.004f), q);
+        }
+        // ---- plateforme, lanterne (socle, lentille lumineuse, barreaux, chapeau), anneau de levage
+        m.Revolution(2, new[] { V(0f, 1.29f), V(0.17f, 1.29f), V(0.17f, 1.32f), V(0f, 1.32f) }, seg);
+        m.Revolution(2, new[] { V(0.08f, 1.32f), V(0.085f, 1.36f), V(0f, 1.36f) }, 10);
+        m.Revolution(4, new[] { V(0f, 1.36f), V(0.07f, 1.37f), V(0.085f, 1.41f), V(0.085f, 1.45f), V(0.07f, 1.49f), V(0f, 1.5f) }, 10);
+        for (int i = 0; i < 4; i++)
+        {
+            var q = Quaternion.Euler(0, i * 90f + 45f, 0);
+            m.Cylindre(2, q * new Vector3(0, 1.36f, 0.095f), q * new Vector3(0, 1.5f, 0.095f), 0.008f, 4);
+        }
+        m.Revolution(0, new[] { V(0f, 1.5f), V(0.11f, 1.5f), V(0.1f, 1.525f), V(0.05f, 1.55f), V(0f, 1.555f) }, 10);
+        m.Anneau(5, new Vector3(0, 1.59f, 0), 0.035f, 0.009f, 10, 4, Quaternion.Euler(90, 0, 0));
+        // ---- garde-corps de la plateforme
+        m.Anneau(2, new Vector3(0, 1.34f, 0), 0.165f, 0.008f, 16, 4);
+
+        var mesh = m.Construire("BoueeDetaillee");
+        int tris = m.Triangles;
+        GameObject modele = null;
+        foreach (var n in new[] { "Bouee Plonger", "Bouee Remonter" })
+        {
+            var b = GameObject.Find(n)?.transform; if (b == null) continue;
+            GameObject go;
+            if (modele == null) { go = Poser(b, "Bouée détaillée", mesh, mats, false); modele = go; }
+            else
+            {
+                var ancien = b.Find("Bouée détaillée"); if (ancien) Object.DestroyImmediate(ancien.gameObject);
+                go = Object.Instantiate(modele, b, false); go.name = "Bouée détaillée"; go.layer = b.gameObject.layer;
+                Undo.RegisterCreatedObjectUndo(go, "Décor détaillé");
+            }
+            go.transform.SetSiblingIndex(0);   // premier rendu trouvé : la balise et la flèche visent toute la bouée
+            foreach (var old in new[] { "Corps", "Bande", "Mat", "Boule" }) Desactiver(b.Find(old));
+        }
+        EditorSceneManager.MarkSceneDirty(UnityEngine.SceneManagement.SceneManager.GetActiveScene());
         return tris;
     }
 }
