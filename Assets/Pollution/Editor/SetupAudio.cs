@@ -32,8 +32,8 @@ public static class SetupAudio
         Vector3 shore = (gameplay.transform.position + wreck.transform.position) / 2f;
         shore.y = 0f;
         AudioSource waves = Ambient(root, "Ambient_Waves", Clip("Ambient/Ambient_Waves"), shore, 0.8f, 8f, 70f);
-        AudioSource gulls = Ambient(root, "Ambient_Seagulls", Clip("Ambient/Ambient_Seagulls"),
-                                    gameplay.transform.position + Vector3.up * 8f, 0.6f, 5f, 50f);
+        AudioSource gulls = Ambient(root, "Ambient_Seagulls", null, gameplay.transform.position, 1f, 5f, 60f);
+        MakeGulls(gulls, gameplay.transform.position);
 
         // ---------- Game sounds + voice (2D) ----------
         var game = new GameObject("GameAudio");
@@ -91,5 +91,26 @@ public static class SetupAudio
         var clip = AssetDatabase.LoadAssetAtPath<AudioClip>(Folder + path + ".wav");
         if (clip == null) Debug.LogWarning("SetupAudio: missing " + Folder + path + ".wav");
         return clip;
+    }
+
+    /// <summary>Seagulls: one random call every 6-12 s (RandomAmbientCalls) instead of a repeating loop.</summary>
+    public static void MakeGulls(AudioSource source, Vector3 center)
+    {
+        Undo.RecordObject(source, "Seagulls");
+        source.Stop();
+        source.clip = null;
+        source.loop = false;
+        source.playOnAwake = false;
+        source.volume = 1f;
+        Undo.RecordObject(source.transform, "Seagulls");
+        source.transform.position = center;   // the birds fly around this point
+        var calls = source.GetComponent<RandomAmbientCalls>();
+        if (calls == null) calls = Undo.AddComponent<RandomAmbientCalls>(source.gameObject);
+        Undo.RecordObject(calls, "Seagulls");
+        var list = new System.Collections.Generic.List<AudioClip>();
+        // Every clip in Audio/Ambient/Gulls (add real CC0 recordings there and run the tool again).
+        foreach (string guid in AssetDatabase.FindAssets("t:AudioClip", new[] { Folder + "Ambient/Gulls" }))
+            list.Add(AssetDatabase.LoadAssetAtPath<AudioClip>(AssetDatabase.GUIDToAssetPath(guid)));
+        calls.calls = list.ToArray();
     }
 }

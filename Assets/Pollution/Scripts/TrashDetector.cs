@@ -31,7 +31,7 @@ public class TrashDetector : MonoBehaviour
     public float slowestInterval = 1f;
     [Tooltip("Time between two beeps when the hand is on the trash (fast).")]
     public float fastestInterval = 0.1f;
-    [Range(0f, 1f)] public float volume = 0.5f;
+    [Range(0f, 1f)] public float volume = 0.15f;
 
     static readonly int EmissionColor = Shader.PropertyToID("_EmissionColor");
 
@@ -50,7 +50,7 @@ public class TrashDetector : MonoBehaviour
         speaker = GetComponent<AudioSource>();
         speaker.playOnAwake = false;
         speaker.spatialBlend = 0f;   // 2D sound: same volume in both ears, easy to hear
-        beep = MakeBeep(1000f, 0.07f);
+        beep = MakeBeep(880f, 0.05f);   // short and soft
     }
 
     void Update()
@@ -62,25 +62,24 @@ public class TrashDetector : MonoBehaviour
             ScanTrash();
         }
 
-        // 2. Measure the distance from the hand to each trash, light the close ones.
+        // 2. Find the CLOSEST trash (not held), only that one glows.
         float nearest = float.MaxValue;
+        GameObject closest = null;
         foreach (GameObject t in trash)
         {
             if (t == null) continue;                           // destroyed (sorted in a bin)
+            bool held = (t.TryGetComponent(out XRGrabInteractable grab) && grab.isSelected) || DesktopControls.IsCarried(t);
+            if (held) continue;
             float d = Vector3.Distance(hand.position, t.transform.position);
-            bool held = t.TryGetComponent(out XRGrabInteractable grab) && grab.isSelected;
-
-            if (d < detectRange && !held)
-            {
-                nearest = Mathf.Min(nearest, d);
-                float closeness = 1f - d / detectRange;        // 0 at the edge, 1 on the trash
-                SetGlow(t, glowColor * (maxGlow * closeness));
-                glowing.Add(t);
-            }
-            else if (glowing.Remove(t))
-            {
-                SetGlow(t, Color.black);                       // out of range: glow off
-            }
+            if (d < detectRange && d < nearest) { nearest = d; closest = t; }
+        }
+        foreach (GameObject t in new List<GameObject>(glowing))
+            if (t != closest) { glowing.Remove(t); if (t != null) SetGlow(t, Color.black); }   // glow off
+        if (closest != null)
+        {
+            float closeness = 1f - nearest / detectRange;      // 0 at the edge, 1 on the trash
+            SetGlow(closest, glowColor * (maxGlow * closeness));
+            glowing.Add(closest);
         }
 
         // 3. Beep: the closer the trash, the shorter the time between beeps (and the higher the sound).
