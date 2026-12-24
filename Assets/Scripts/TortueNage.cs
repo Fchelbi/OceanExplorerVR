@@ -1,4 +1,4 @@
-using UnityEngine;
+﻿using UnityEngine;
 
 /// <summary>
 /// Nage lente et légère d'une tortue : boucle autour de son point de départ, légère ondulation
@@ -20,6 +20,10 @@ public class TortueNage : MonoBehaviour
     [Range(0f, 1f)] public float phase;
     [Tooltip("Direction de la tête dans le repère local du modèle.")]
     public Vector3 teteLocale = Vector3.left;
+    [Tooltip("Décoché : l'animal garde son orientation (méduse, poulpe) et tourne seulement sur lui-même.")]
+    public bool orienter = true;
+    [Tooltip("Rotation lente sur lui-même (degrés/s), quand Orienter est décoché.")]
+    public float rotationLente = 6f;
 
     Vector3 centre;
     Quaternion correction;      // ramène le modèle "tête vers l'avant"
@@ -48,6 +52,7 @@ public class TortueNage : MonoBehaviour
         float h = Mathf.Sin(t * 0.25f + phase * 6.28f) * ondulation;
         float vy = Mathf.Cos(t * 0.25f + phase * 6.28f) * ondulation * 0.25f;   // dérivée de h
         transform.position = centre + radial * rayon + Vector3.up * h;
+        if (!orienter) { transform.Rotate(Vector3.up, rotationLente * Time.deltaTime, Space.World); return; }
 
         Vector3 avance = (tangente * vitesse + Vector3.up * vy).normalized;
         float roulis = -sens * 6f + Mathf.Sin(t * 1.6f + phase * 10f) * 3f;   // penche dans le virage + balancement
