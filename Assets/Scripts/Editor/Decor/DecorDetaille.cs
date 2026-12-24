@@ -303,4 +303,80 @@ public static class DecorDetaille
         EditorSceneManager.MarkSceneDirty(ponton.gameObject.scene);
         return tris;
     }
+
+    // ================================================================ ROCHER
+    [MenuItem("OceanExplorer/Décor/3 - Rocher détaillé")]
+    public static void MenuRocher() { var p = GameObject.Find("Phare"); if (p) Debug.Log("Rocher : " + ConstruireRocher(p.transform) + " triangles"); }
+
+    /// <summary>
+    /// Rocher sous le phare : masse principale en dôme irrégulier, 3 blocs aux places des anciennes sphères,
+    /// galets, 3 teintes de gris selon l'orientation, algues et brins d'algues autour de la ligne d'eau (y local ≈ -0,3).
+    /// Les colliders d'origine (capsule + 3 sphères) sont gardés, seuls leurs rendus sont coupés.
+    /// </summary>
+    public static int ConstruireRocher(Transform phare)
+    {
+        var mats = new[]
+        {
+            Mat("RocherClair", new Color(0.68f, 0.66f, 0.63f), 0.12f),
+            Mat("RocherMoyen", new Color(0.52f, 0.5f, 0.48f), 0.1f),
+            Mat("RocherFonce", new Color(0.36f, 0.35f, 0.34f), 0.08f),
+            Mat("AlgueFoncee", new Color(0.16f, 0.33f, 0.18f), 0.35f),
+            Mat("AlgueClaire", new Color(0.36f, 0.56f, 0.24f), 0.2f),
+            Mat("RocherMouille", new Color(0.22f, 0.25f, 0.26f), 0.6f),
+        };
+        const float eau = -0.3f;
+        var m = new MaillageLowPoly(mats.Length);
+        var rnd = new System.Random(7);
+        float R(float a, float b) => a + (b - a) * (float)rnd.NextDouble();
+        int Choix(Vector3 c, Vector3 n)
+        {
+            float h = Mathf.Abs(Mathf.Sin(c.x * 12.9898f + c.z * 78.233f + c.y * 37.719f) * 43758.5453f) % 1f;   // bruit par face
+            if (c.y < eau - 0.45f) return 5;                                     // sous l'eau : roche mouillée
+            if (c.y < eau + 0.35f) return n.y > -0.3f ? (h < 0.55f ? 3 : (h < 0.8f ? 4 : 5)) : 5;   // ligne d'eau : algues
+            if (c.y < eau + 0.6f && h < 0.3f) return 3;                          // quelques algues un peu plus haut
+            if (n.y > 0.75f) return h < 0.7f ? 0 : 1;                            // dessus éclairé
+            if (n.y > 0.25f) return h < 0.55f ? 1 : (h < 0.85f ? 0 : 2);
+            return h < 0.6f ? 2 : 1;                                             // flancs raides
+        }
+        // décalage aléatoire de chaque sommet : casse l'aspect de sphère géodésique régulière
+        float Jit(Vector3 d) { float h = Mathf.Abs(Mathf.Sin(Vector3.Dot(d, new Vector3(127.1f, 311.7f, 74.7f))) * 43758.5453f) % 1f; return 1f + (h - 0.5f) * 0.16f; }
+        // ---- masse principale (le haut, sous le socle du phare, reste vers y 0,8)
+        m.Rocher(Choix, new Vector3(0, -1.15f, 0), new Vector3(4.5f, 2.05f, 4.3f), 3, 0.3f, 11,
+            d => Jit(d) * (d.y > 0.55f ? Mathf.Lerp(1f, 0.93f, (d.y - 0.55f) / 0.45f) : 1f));
+        // ---- 3 blocs (mêmes places que les anciennes sphères) et blocs secondaires
+        m.Rocher(Choix, new Vector3(2.6f, 0.25f, 1.5f), new Vector3(1.65f, 1.1f, 1.45f), 2, 0.38f, 21, Jit);
+        m.Rocher(Choix, new Vector3(-2.4f, 0.05f, 2.2f), new Vector3(1.45f, 0.95f, 1.75f), 2, 0.38f, 22, Jit);
+        m.Rocher(Choix, new Vector3(-1.5f, -0.25f, -3.0f), new Vector3(1.85f, 0.85f, 1.25f), 2, 0.38f, 23, Jit);
+        m.Rocher(Choix, new Vector3(3.3f, -0.35f, -1.6f), new Vector3(1.2f, 0.8f, 1.0f), 2, 0.4f, 24, Jit);
+        m.Rocher(Choix, new Vector3(0.6f, -0.45f, 3.9f), new Vector3(1.1f, 0.6f, 0.9f), 2, 0.4f, 25, Jit);
+        // ---- galets autour, à la ligne d'eau
+        for (int i = 0; i < 14; i++)
+        {
+            float a = R(0, Mathf.PI * 2), d = R(4.0f, 5.2f), t = R(0.22f, 0.5f);
+            m.Rocher(Choix, new Vector3(Mathf.Cos(a) * d, eau + R(-0.15f, 0.12f), Mathf.Sin(a) * d), new Vector3(t * R(1f, 1.5f), t * R(0.55f, 0.8f), t), 1, 0.25f, 100 + i);
+        }
+        // ---- brins d'algues (lames fines, double face) autour de l'eau
+        for (int i = 0; i < 60; i++)
+        {
+            float a = R(0, Mathf.PI * 2), d = R(3.7f, 4.7f);
+            var pied = new Vector3(Mathf.Cos(a) * d, eau + R(-0.25f, 0.1f), Mathf.Sin(a) * d);
+            var dehors = new Vector3(Mathf.Cos(a), 0, Mathf.Sin(a));
+            var cote = Vector3.Cross(Vector3.up, dehors) * R(0.05f, 0.08f);
+            float h = R(0.35f, 0.75f);
+            var milieu = pied + Vector3.up * h * 0.55f + dehors * R(0.08f, 0.2f) + cote * R(-1.5f, 1.5f);
+            var bout = pied + Vector3.up * h + dehors * R(0.2f, 0.4f) + cote * R(-2.5f, 2.5f);
+            int mt = i % 3 == 0 ? 4 : 3;
+            m.Tri(mt, pied - cote, milieu - cote * 0.6f, pied + cote); m.Tri(mt, pied + cote, milieu - cote * 0.6f, pied - cote);
+            m.Tri(mt, pied + cote, milieu - cote * 0.6f, milieu + cote * 0.6f); m.Tri(mt, milieu + cote * 0.6f, milieu - cote * 0.6f, pied + cote);
+            m.Tri(mt, milieu - cote * 0.6f, bout, milieu + cote * 0.6f); m.Tri(mt, milieu + cote * 0.6f, bout, milieu - cote * 0.6f);
+        }
+
+        var mesh = m.Construire("RocherDetaille");
+        int tris = m.Triangles;
+        var groupe = phare.Find("Rocher");
+        Poser(groupe, "Rocher détaillé", mesh, mats, true);
+        foreach (var n in new[] { "Rocher Base", "Rocher Bloc 1", "Rocher Bloc 2", "Rocher Bloc 3" }) Desactiver(groupe.Find(n));
+        EditorSceneManager.MarkSceneDirty(phare.gameObject.scene);
+        return tris;
+    }
 }
