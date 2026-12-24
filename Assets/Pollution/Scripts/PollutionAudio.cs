@@ -26,6 +26,8 @@ public class PollutionAudio : MonoBehaviour
     public AudioClip voiceWrongSort;
     public AudioClip voiceBeachClean;
     public AudioClip voiceSuccess;
+    public AudioClip voiceTakeDetector;    // "Prends le détecteur, près des poubelles, avec la main gauche."
+    public AudioClip voiceDetectorReady;   // "Bien ! Il bipe plus vite près des déchets."
 
     [Header("Sources")]
     [Tooltip("2D source for the effects (heard the same in both ears).")]
@@ -55,6 +57,7 @@ public class PollutionAudio : MonoBehaviour
         SortingBin.Sorted += OnSorted;
         GrabLogger.Grabbed += OnGrabbed;
         DesktopControls.Grabbed += OnDesktopGrabbed;
+        DetectorDevice.PickedUp += OnDetectorPickedUp;
         AssemblyStatus.Completed += OnAssemblyCompleted;
     }
 
@@ -63,6 +66,7 @@ public class PollutionAudio : MonoBehaviour
         SortingBin.Sorted -= OnSorted;
         GrabLogger.Grabbed -= OnGrabbed;
         DesktopControls.Grabbed -= OnDesktopGrabbed;
+        DetectorDevice.PickedUp -= OnDetectorPickedUp;
         AssemblyStatus.Completed -= OnAssemblyCompleted;
     }
 
@@ -94,7 +98,20 @@ public class PollutionAudio : MonoBehaviour
         }
     }
 
-    void SayWelcome() => Say(voiceWelcome, important: true);
+    void SayWelcome()
+    {
+        Say(voiceWelcome, important: true);
+        // Then step 0 of the guided path: take the detector (if it is still on the sand).
+        if (voiceTakeDetector != null && DetectorDevice.Instance != null)
+            Invoke(nameof(SayTakeDetector), (voiceWelcome != null ? voiceWelcome.length : 0f) + 0.4f);
+    }
+
+    void SayTakeDetector()
+    {
+        if (DetectorDevice.Instance != null && !DetectorDevice.Instance.Held) Say(voiceTakeDetector, important: true);
+    }
+
+    void OnDetectorPickedUp() => Say(voiceDetectorReady, important: true);
 
     void OnGrabbed(GrabLogger trash, SelectEnterEventArgs args)
     {

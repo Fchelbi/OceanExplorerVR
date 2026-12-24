@@ -33,6 +33,10 @@ public class TrashDetector : MonoBehaviour
     public float fastestInterval = 0.1f;
     [Range(0f, 1f)] public float volume = 0.15f;
 
+    /// <summary>Raised at each beep with the closeness: 0 = at the edge of the range, 1 = on the trash.
+    /// The metal detector device makes its light blink with it.</summary>
+    public event System.Action<float> Beeped;
+
     static readonly int EmissionColor = Shader.PropertyToID("_EmissionColor");
 
     AudioSource speaker;
@@ -93,6 +97,7 @@ public class TrashDetector : MonoBehaviour
                 beepTimer = 0f;
                 speaker.pitch = Mathf.Lerp(1.5f, 1f, t01);
                 speaker.PlayOneShot(beep, volume);
+                Beeped?.Invoke(1f - t01);
             }
         }
         else beepTimer = 0f;

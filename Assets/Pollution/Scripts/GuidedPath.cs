@@ -51,7 +51,7 @@ public class GuidedPath : MonoBehaviour
     private readonly HashSet<GrabLogger> trashInBoatBins = new HashSet<GrabLogger>();
     private HapticImpulsePlayer lastHand;   // the controller that grabbed trash last
 
-    static readonly string[] StepNames = { "", "Nettoie la plage", "Trie sur le bateau", "Plonge pour voir le récif" };
+    static readonly string[] StepNames = { "Prends le détecteur", "Nettoie la plage", "Trie sur le bateau", "Plonge pour voir le récif" };
 
     void OnEnable()
     {
@@ -73,10 +73,16 @@ public class GuidedPath : MonoBehaviour
         if (reef == null) reef = FindAnyObjectByType<ReefHealth>();
         if (finalScreen != null) finalScreen.SetActive(false);
         startTime = Time.time;
+        // Step 0 only if there is a metal detector to take.
+        step = DetectorDevice.Instance != null && !DetectorDevice.Instance.Held ? 0 : 1;
     }
 
     void Update()
     {
+        // Step 0 -> 1: the detector is in the hand (or the player already sorts without it).
+        if (step == 0 && (DetectorDevice.Instance == null || DetectorDevice.Instance.Held || goodSorts > 0))
+            step = 1;
+
         // Step 1 -> 2: every piece of beach trash was sorted.
         if (step == 1 && beachSpawner != null && beachSpawner.SpawnedCount > 0 && beachSpawner.Remaining == 0)
             step = 2;
@@ -131,7 +137,9 @@ public class GuidedPath : MonoBehaviour
         if (stepText != null) stepText.text = $"{step}. {StepNames[step]}";
         if (counterText == null) return;
 
-        if (step == 1 && beachSpawner != null)
+        if (step == 0)
+            counterText.text = "Il est près des poubelles";
+        else if (step == 1 && beachSpawner != null)
             counterText.text = $"Déchets : {beachSpawner.SpawnedCount - beachSpawner.Remaining} / {beachSpawner.SpawnedCount}";
         else if (step == 2)
             counterText.text = $"Déchets : {CountFilledSockets()} / {boatSockets}";
