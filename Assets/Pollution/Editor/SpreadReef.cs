@@ -121,7 +121,7 @@ public static class SpreadReef
     }
 
     /// <summary>Random spots on the shallow sea floor near the beach -> wreck line, at least Spacing apart.</summary>
-    static List<Vector3> FindSpots(Terrain terrain, float waterY, Vector3 beach, Vector3 wreck, Bounds wreckBounds,
+    internal static List<Vector3> FindSpots(Terrain terrain, float waterY, Vector3 beach, Vector3 wreck, Bounds wreckBounds,
                                    float maxDepth, float maxFromPath, int wanted)
     {
         var candidates = new List<(Vector3 p, float score)>();
@@ -160,7 +160,7 @@ public static class SpreadReef
     /// Height of the sea surface: the MEDIAN height of the water mesh's points.
     /// Not the top of its box: this water plane has raised edges (1.75 m higher), so the top would be wrong.
     /// </summary>
-    static float WaterSurfaceY(GameObject water)
+    internal static float WaterSurfaceY(GameObject water)
     {
         var heights = new List<float>();
         foreach (MeshFilter mf in water.GetComponentsInChildren<MeshFilter>())
@@ -173,7 +173,7 @@ public static class SpreadReef
         return heights[heights.Count / 2];
     }
 
-    static float FloorY(Terrain terrain, Vector3 p) => terrain.SampleHeight(p) + terrain.transform.position.y;
+    internal static float FloorY(Terrain terrain, Vector3 p) => terrain.SampleHeight(p) + terrain.transform.position.y;
 
     static float DistanceToSegmentXZ(Vector3 p, Vector3 a, Vector3 b)
     {
@@ -183,7 +183,7 @@ public static class SpreadReef
         return Vector2.Distance(P, A + ab * t);
     }
 
-    static Bounds BoundsOf(GameObject go)
+    internal static Bounds BoundsOf(GameObject go)
     {
         Bounds b = default; bool any = false;
         foreach (Renderer r in go.GetComponentsInChildren<Renderer>())

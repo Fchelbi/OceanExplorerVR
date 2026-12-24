@@ -34,6 +34,14 @@ public class ReefHealth : MonoBehaviour
     /// <summary>0 = polluted (grey reef), 1 = all trash sorted (colorful reef). Other scripts can read it.</summary>
     public float Health { get; private set; }
 
+    /// <summary>The reef of this scene (null if there is none). Read by the Reef Kit (ReefLife).</summary>
+    public static ReefHealth Current { get; private set; }
+    /// <summary>The health shown on screen: it follows Health smoothly (fade).</summary>
+    public float ShownHealth => shownHealth;
+
+    void OnEnable() => Current = this;
+    void OnDisable() { if (Current == this) Current = null; }
+
     private Material[] materials;     // one copy per coral, so each one can have its own color
     private Color[] healthyTargets;   // the real color of each coral
     private Vector3[] baseScales;     // the normal size of each coral
