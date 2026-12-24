@@ -17,7 +17,7 @@ using UnityEngine.Rendering;
 public static class BuildReefKit
 {
     const string Kit = "Assets/Pollution/ReefKit";
-    const string ModelDir = Kit + "/Models", MatDir = Kit + "/Materials", PrefabDir = Kit + "/Prefabs";
+    const string ModelDir = Kit + "/Models", MatDir = Kit + "/Materials", PrefabDir = Kit + "/Prefabs", MeshDir = Kit + "/Meshes";
 
     static readonly Dictionary<string, Color> Palette = new Dictionary<string, Color>
     {
@@ -230,6 +230,7 @@ public static class BuildReefKit
         root.name = name;
         FaceForward(root, head, head2, false);
         setup(root);
+        Skin(root, name, 0.15f);                          // all parts -> 1 draw call per material
         Save(root, name);
     }
 
@@ -247,6 +248,8 @@ public static class BuildReefKit
             fish.transform.SetParent(school.transform, false);
             fish.transform.localScale = Vector3.one * Random.Range(0.85f, 1.15f);
         }
+        Skin(school, name, 0f);                           // the whole school -> 1 draw call
+        school.GetComponent<SkinnedMeshRenderer>().localBounds = new Bounds(Vector3.zero, new Vector3(4.5f, 1.2f, 4.5f));   // swim circle
         Save(school, name);
     }
 
@@ -265,7 +268,78 @@ public static class BuildReefKit
         var life = clump.AddComponent<ReefLife>();
         life.deadSize = 0.9f; life.healthyGlow = 0.05f;
         clump.AddComponent<SeaweedSway>();
+        Skin(clump, clump.name, 0.4f);                    // 16 segments -> 1 draw call
         Save(clump, clump.name);
+    }
+
+    /// <summary>
+    /// Optimization: merges all the parts (MeshRenderers) under root into ONE SkinnedMeshRenderer on root.
+    /// Each part becomes a "bone" (its transform stays and can still move: tail, flipper, leg, seaweed segment),
+    /// but the GPU draws the whole object in 1 draw call (one per material) instead of one per part.
+    /// </summary>
+    static void Skin(GameObject root, string meshName, float boundsPadding)
+    {
+        foreach (Transform t in root.GetComponentsInChildren<Transform>(true))   // edit the parts freely
+            if (PrefabUtility.IsOutermostPrefabInstanceRoot(t.gameObject))
+                PrefabUtility.UnpackPrefabInstance(t.gameObject, PrefabUnpackMode.Completely, InteractionMode.AutomatedAction);
+
+        var verts = new List<Vector3>(); var normals = new List<Vector3>(); var weights = new List<BoneWeight>();
+        var bones = new List<Transform>(); var bindposes = new List<Matrix4x4>();
+        var materials = new List<Material>(); var tris = new List<List<int>>();
+        ShadowCastingMode shadows = ShadowCastingMode.Off;
+        Matrix4x4 toRoot = root.transform.worldToLocalMatrix;
+
+        foreach (MeshRenderer part in root.GetComponentsInChildren<MeshRenderer>(true))
+        {
+            var mf = part.GetComponent<MeshFilter>();
+            if (mf == null || mf.sharedMesh == null) continue;
+            Mesh m = mf.sharedMesh;
+            int bone = bones.Count, offset = verts.Count;
+            bones.Add(part.transform);
+            bindposes.Add(part.transform.worldToLocalMatrix * root.transform.localToWorldMatrix);
+            Matrix4x4 toRootSpace = toRoot * part.transform.localToWorldMatrix;
+            Vector3[] v = m.vertices, n = m.normals;
+            for (int i = 0; i < v.Length; i++)
+            {
+                verts.Add(toRootSpace.MultiplyPoint3x4(v[i]));
+                normals.Add(n.Length == v.Length ? toRootSpace.MultiplyVector(n[i]).normalized : Vector3.up);
+                weights.Add(new BoneWeight { boneIndex0 = bone, weight0 = 1f });
+            }
+            Material[] pm = part.sharedMaterials;
+            for (int sub = 0; sub < m.subMeshCount; sub++)
+            {
+                Material mat = pm[Mathf.Min(sub, pm.Length - 1)];
+                int k = materials.IndexOf(mat);
+                if (k < 0) { materials.Add(mat); tris.Add(new List<int>()); k = materials.Count - 1; }
+                foreach (int index in m.GetTriangles(sub)) tris[k].Add(index + offset);
+            }
+            if (part.shadowCastingMode == ShadowCastingMode.On) shadows = ShadowCastingMode.On;
+            Object.DestroyImmediate(part);
+            Object.DestroyImmediate(mf);
+        }
+
+        var mesh = new Mesh { name = meshName };
+        mesh.SetVertices(verts);
+        mesh.SetNormals(normals);
+        mesh.subMeshCount = tris.Count;
+        for (int i = 0; i < tris.Count; i++) mesh.SetTriangles(tris[i], i);
+        mesh.boneWeights = weights.ToArray();
+        mesh.bindposes = bindposes.ToArray();
+        mesh.RecalculateBounds();
+        Directory.CreateDirectory(MeshDir);
+        string path = $"{MeshDir}/{meshName}.asset";
+        AssetDatabase.DeleteAsset(path);
+        AssetDatabase.CreateAsset(mesh, path);
+
+        var smr = root.AddComponent<SkinnedMeshRenderer>();
+        smr.sharedMesh = mesh;
+        smr.bones = bones.ToArray();
+        smr.rootBone = root.transform;
+        smr.sharedMaterials = materials.ToArray();
+        smr.shadowCastingMode = shadows;
+        smr.updateWhenOffscreen = false;
+        Bounds b = mesh.bounds; b.Expand(boundsPadding);   // room for the moving parts
+        smr.localBounds = b;
     }
 
     // =========================================================== 4. Scene
@@ -366,34 +440,47 @@ public static class BuildReefKit
             if (Place(i % 2 == 0 ? "Shell_Scallop_ShellCream" : "Starfish_Purple", shore[i], sand, terrain, float.NaN, 0f, 0.9f, 1.3f)) beachItems++;
 
         string[] flowers = { "Flower_Pink", "Flower_Yellow", "Flower_White" };
-        int palms = 0;
+        // Palms: the objects named "palm" that have no "palm" child (each tree, not the group), 1.5 m apart.
+        var palmSpots = new List<Vector3>();
         foreach (Transform t in Object.FindObjectsByType<Transform>(FindObjectsInactive.Exclude))
         {
-            if (palms >= 8 || !t.name.ToLower().Contains("palm") || (t.parent != null && t.parent.name.ToLower().Contains("palm"))) continue;
-            if (Flat(t.position, beach) > 25f) continue;
-            palms++;
+            if (!t.name.ToLower().Contains("palm") || Flat(t.position, beach) > 25f) continue;
+            bool group = false;
+            foreach (Transform c in t) if (c.name.ToLower().Contains("palm")) { group = true; break; }
+            if (group) continue;
+            Renderer r = t.GetComponentInChildren<Renderer>();
+            Vector3 trunk = r != null ? new Vector3(r.bounds.center.x, 0f, r.bounds.center.z) : t.position;
+            bool near = false;
+            foreach (Vector3 q in palmSpots) if (Flat(q, trunk) < 1.5f) { near = true; break; }
+            if (!near) palmSpots.Add(trunk);
+        }
+        int palms = Mathf.Min(palmSpots.Count, 10);
+        for (int pi = 0; pi < palms; pi++)
             for (int i = 0; i < 4; i++)
             {
-                float a = Random.Range(0f, Mathf.PI * 2f), d = Random.Range(0.7f, 1.6f);
-                var p = t.position + new Vector3(Mathf.Cos(a) * d, 0, Mathf.Sin(a) * d);
+                float a = Random.Range(0f, Mathf.PI * 2f), d = Random.Range(0.8f, 1.8f);
+                var p = palmSpots[pi] + new Vector3(Mathf.Cos(a) * d, 0, Mathf.Sin(a) * d);
                 if (SpreadReef.FloorY(terrain, p) < waterY + 0.1f) continue;
                 if (Place(i == 3 ? "BeachPlant" : flowers[Random.Range(0, flowers.Length)], p, sand, terrain, float.NaN, 0f, 0.9f, 1.3f)) beachItems++;
             }
-        }
 
         // ---- Triangle count ----
         int tris = 0;
         foreach (MeshFilter mf in kit.GetComponentsInChildren<MeshFilter>(true))
-            if (mf.sharedMesh != null) tris += (int)(mf.sharedMesh.GetIndexCount(0) / 3 + (mf.sharedMesh.subMeshCount > 1 ? Extra(mf.sharedMesh) : 0));
+            if (mf.sharedMesh != null) tris += Tris(mf.sharedMesh);
+        foreach (SkinnedMeshRenderer smr in kit.GetComponentsInChildren<SkinnedMeshRenderer>(true))
+            if (smr.sharedMesh != null) tris += Tris(smr.sharedMesh);
+        int draws = 0;
+        foreach (Renderer r in kit.GetComponentsInChildren<Renderer>(true)) draws += r.sharedMaterials.Length;
 
         UnityEditor.SceneManagement.EditorSceneManager.MarkSceneDirty(kit.scene);
         Selection.activeGameObject = kit;
         Debug.Log($"BuildReefKit: {prefabs.Count} prefabs in {PrefabDir}. Scene: {spots.Count} reef clusters ({items} objects), " +
-                  $"3 fish schools + 1 turtle, {beachItems} beach objects near {palms} palms. About {tris} triangles in total. " +
+                  $"3 fish schools + 1 turtle, {beachItems} beach objects near {palms} palms. About {tris} triangles and {draws} draw calls (max, all animals visible). " +
                   $"Water y = {waterY:F2}. Old OceanLife groups switched off. Save with Cmd + S.");
     }
 
-    static int Extra(Mesh m) { int n = 0; for (int i = 1; i < m.subMeshCount; i++) n += (int)m.GetIndexCount(i) / 3; return n; }
+    static int Tris(Mesh m) { int n = 0; for (int i = 0; i < m.subMeshCount; i++) n += (int)m.GetIndexCount(i) / 3; return n; }
 
     static Transform Group(GameObject kit, string name)
     {

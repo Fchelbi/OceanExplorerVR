@@ -1,19 +1,21 @@
+using System.Collections.Generic;
 using UnityEngine;
 
 /// <summary>
 /// "Life comes back" for one Reef Kit object. It reads the cleanliness of the scene
 /// (ReefHealth.Current.ShownHealth: 0 = polluted, 1 = all trash sorted) and:
-///   - color : grey when polluted -> its real, bright colors when clean (all its materials);
+///   - color : grey when polluted -> its real, bright colors when clean;
 ///   - grow  : a bit smaller when polluted (Dead Size), normal size when clean;
 ///   - appear: hidden until the health reaches "Appear At" (fish, turtle), or until the beach is clean (crabs),
 ///             then it grows in smoothly.
+/// Optimization: the health is the same for the whole scene, so all objects of one color SHARE one runtime
+/// material (updated once per frame), instead of one copy per object. Fewer materials = cheaper for the Quest.
 /// With no ReefHealth in the scene (for example my teammate's scene), everything is healthy and visible.
 /// </summary>
 public class ReefLife : MonoBehaviour
 {
     [Header("Color")]
     public bool colorize = true;
-    public Color deadColor = new Color(0.32f, 0.32f, 0.30f);
     [Tooltip("How much brighter and more colorful than the material color when healthy.")]
     public float colorBoost = 1.25f;
     [Tooltip("Soft glow when healthy (0 = none).")]
@@ -30,12 +32,20 @@ public class ReefLife : MonoBehaviour
     public bool appearWhenBeachClean;
     public float appearTime = 2f;
 
+    static readonly Color DeadColor = new Color(0.32f, 0.32f, 0.30f);
     static readonly int BaseColor = Shader.PropertyToID("_BaseColor");
     static readonly int EmissionColor = Shader.PropertyToID("_EmissionColor");
+
+    // ---- Shared runtime materials: one per (original material, glow) ----
+    class Shared { public Material mat; public Color healthy; public float glow; }
+    static readonly Dictionary<(Material, float), Shared> shared = new Dictionary<(Material, float), Shared>();
+    static int lastFrame = -1;
+    static float appliedHealth = -1f;
     static TrashSpawner beachSpawner;
 
-    Material[] mats;
-    Color[] healthy;
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    static void ResetStatics() { shared.Clear(); appliedHealth = -1f; lastFrame = -1; beachSpawner = null; }
+
     Vector3 baseScale;
     float lastHealth = -1f, appear = -1f;
 
@@ -56,24 +66,50 @@ public class ReefLife : MonoBehaviour
     {
         baseScale = transform.localScale;
         if (colorize)
-        {
-            var list = new System.Collections.Generic.List<Material>();
             foreach (Renderer r in GetComponentsInChildren<Renderer>(true))
-                list.AddRange(r.materials);                 // .materials = copies for this object only
-            mats = list.ToArray();
-            healthy = new Color[mats.Length];
-            for (int i = 0; i < mats.Length; i++)
             {
-                healthy[i] = Boost(mats[i].GetColor(BaseColor));
-                mats[i].EnableKeyword("_EMISSION");
+                Material[] list = r.sharedMaterials;
+                for (int i = 0; i < list.Length; i++) list[i] = GetShared(list[i]);
+                r.sharedMaterials = list;
             }
-        }
         if (appearAt > 0f || appearWhenBeachClean) { appear = 0f; SetVisible(false); }
+    }
+
+    Material GetShared(Material source)
+    {
+        if (source == null) return null;
+        var key = (source, healthyGlow);
+        if (!shared.TryGetValue(key, out Shared s))
+        {
+            var m = new Material(source) { name = source.name + " (life)" };
+            m.EnableKeyword("_EMISSION");
+            s = new Shared { mat = m, healthy = Boost(source.GetColor(BaseColor)), glow = healthyGlow };
+            shared[key] = s;
+            appliedHealth = -1f;                            // paint the new material at the next update
+        }
+        return s.mat;
+    }
+
+    /// <summary>Paints all shared materials, once per frame, only when the health changed.</summary>
+    static void UpdateSharedColors(float h)
+    {
+        if (Time.frameCount == lastFrame) return;
+        lastFrame = Time.frameCount;
+        if (Mathf.Abs(h - appliedHealth) < 0.002f) return;
+        appliedHealth = h;
+        float c = h * h;                                    // stays grey longer, colors burst at the end
+        foreach (Shared s in shared.Values)
+        {
+            if (s.mat == null) continue;
+            s.mat.SetColor(BaseColor, Color.Lerp(DeadColor, s.healthy, c));
+            s.mat.SetColor(EmissionColor, s.healthy * (s.glow * c));
+        }
     }
 
     void Update()
     {
         float h = Health;
+        UpdateSharedColors(h);
 
         // Appear: grow in when the level is reached.
         if (appear >= 0f && appear < 1f)
@@ -87,21 +123,13 @@ public class ReefLife : MonoBehaviour
 
         if (Mathf.Abs(h - lastHealth) < 0.002f) return;    // nothing changed
         lastHealth = h;
-
         float grow = Mathf.Lerp(deadSize, 1f, h) * (appear >= 0f ? Mathf.SmoothStep(0f, 1f, appear) : 1f);
         transform.localScale = baseScale * Mathf.Max(grow, 0.001f);
-
-        if (mats == null) return;
-        float c = h * h;                                    // stays grey longer, colors burst at the end
-        for (int i = 0; i < mats.Length; i++)
-        {
-            mats[i].SetColor(BaseColor, Color.Lerp(deadColor, healthy[i], c));
-            mats[i].SetColor(EmissionColor, healthy[i] * (healthyGlow * c));
-        }
     }
 
     void SetVisible(bool on)
     {
+        foreach (Renderer r in GetComponents<Renderer>()) r.enabled = on;   // skinned mesh on the root
         foreach (Transform child in transform) child.gameObject.SetActive(on);
     }
 
@@ -109,10 +137,5 @@ public class ReefLife : MonoBehaviour
     {
         Color.RGBToHSV(col, out float hue, out float sat, out float val);
         return Color.HSVToRGB(hue, Mathf.Clamp01(sat * colorBoost), Mathf.Clamp01(val * colorBoost));
-    }
-
-    void OnDestroy()
-    {
-        if (mats != null) foreach (Material m in mats) Destroy(m);
     }
 }
