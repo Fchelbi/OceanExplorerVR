@@ -48,6 +48,19 @@ public class DolphinSwim : MonoBehaviour
     float length, centreY;
     float phase, amp, rate, turn, arch;
 
+    [Header("Optimisation")]
+    [Tooltip("Plus petit que ce nombre de pixels à l'écran : le corps n'ondule plus (le dauphin nage et saute toujours).")]
+    public float minPixels = 8f;
+    [Tooltip("Plus petit que ce nombre de pixels : ondulation recalculée une image sur quatre.")]
+    public float smallPixels = 40f;
+    [Tooltip("Plus petit que ce nombre de pixels : ondulation recalculée une image sur deux.")]
+    public float mediumPixels = 120f;
+    const int Samples = 256;
+    readonly float[] lutY = new float[Samples + 1], lutCos = new float[Samples + 1], lutSin = new float[Samples + 1],
+        lutX = new float[Samples + 1], lutCosX = new float[Samples + 1], lutSinX = new float[Samples + 1];
+    int[] lutIndex; float[] lutFrac;
+    Renderer rend; float worldLength; int frameOffset;
+
     void OnEnable()
     {
         filter = GetComponentInChildren<MeshFilter>();
@@ -93,6 +106,18 @@ public class DolphinSwim : MonoBehaviour
 
         outV = new Vector3[v.Length];
         outN = new Vector3[v.Length];
+
+        // Optimisation : place de chaque sommet dans la table de la colonne vertébrale (calculée une fois).
+        lutIndex = new int[v.Length]; lutFrac = new float[v.Length];
+        for (int i = 0; i < v.Length; i++)
+        {
+            float t = Mathf.Clamp01(u[i]) * Samples;
+            int j0 = Mathf.Min((int)t, Samples - 1);
+            lutIndex[i] = j0; lutFrac[i] = t - j0;
+        }
+        rend = filter.GetComponent<Renderer>();
+        worldLength = length * transform.lossyScale.z;
+        frameOffset = Random.Range(0, 4);
         filter.sharedMesh = work;
 
         // Bounds big enough for every pose, so the dolphin is never culled while it bends.
@@ -139,44 +164,74 @@ public class DolphinSwim : MonoBehaviour
         arch = Mathf.Lerp(arch, Airborne ? airArch : 0f, 1f - Mathf.Exp(-3f * dt));
         phase = Mathf.Repeat(phase + rate * dt, 1f);
 
+        // Optimisation : le corps n'est pas recalculé quand le dauphin est hors de vue, et moins souvent
+        // quand il est loin (le battement continue d'avancer, la nage reste la même).
+        if (rend != null && !rend.isVisible) return;
+        var cam = Camera.main;
+        if (cam != null)
+        {
+            // Taille du dauphin à l'écran, en pixels : un dauphin minuscule n'a pas besoin d'onduler à chaque image.
+            float dist = Mathf.Max(Vector3.Distance(cam.transform.position, transform.position), 1e-3f);
+            float px = worldLength / dist * Screen.height / (2f * Mathf.Tan(cam.fieldOfView * 0.5f * Mathf.Deg2Rad));
+            if (px < minPixels) return;
+            int every = px < smallPixels ? 4 : px < mediumPixels ? 2 : 1;
+            if (every > 1 && (Time.frameCount + frameOffset) % every != 0) return;
+        }
+
         float twoPiK = 2f * Mathf.PI * wavesAlongBody;
         float ph = 2f * Mathf.PI * phase;
         float A = amp * length, nod = headNod * length * (amp / Mathf.Max(tailAmplitude, 1e-4f));
         float side = turn * turnBend * length, archL = arch * length;
+        float sinMinusPh = Mathf.Sin(-ph);
 
-        for (int i = 0; i < srcV.Length; i++)
+        // Tout ne dépend que de la position le long du corps (u) : on calcule la colonne vertébrale
+        // sur Samples+1 points, puis chaque sommet lit sa valeur (interpolation linéaire), sans sinus ni racine.
+        for (int j = 0; j <= Samples; j++)
         {
-            float ui = u[i];
+            float ui = j / (float)Samples;
+            float e = Envelope(ui);
+            const float h = 1e-3f;
+            float eD = (Envelope(ui + h) - Envelope(ui - h)) / (2f * h);
             float wave = Mathf.Sin(twoPiK * ui - ph), waveD = Mathf.Cos(twoPiK * ui - ph) * twoPiK;
             float headW = 1f - Mathf.Clamp01(ui / Mathf.Max(bendStart, 1e-3f));
-
-            // Height of the spine at this point, and its slope along the body (d/du).
-            float y = A * env[i] * wave - nod * headW * Mathf.Sin(-ph)
-                      + archL * (1f - (2f * ui - 1f) * (2f * ui - 1f));
-            float dy = A * (envD[i] * wave + env[i] * waveD) - archL * 4f * (2f * ui - 1f);
-            float slope = -dy / length;   // per unit of +Z (u grows toward -Z)
-            float x = side * ui * ui;
+            float y = A * e * wave - nod * headW * sinMinusPh + archL * (1f - (2f * ui - 1f) * (2f * ui - 1f));
+            float dy = A * (eD * wave + e * waveD) - archL * 4f * (2f * ui - 1f);
+            float slope = -dy / length;
             float slopeX = -side * 2f * ui / length;
+            float cos = 1f / Mathf.Sqrt(1f + slope * slope);
+            float cosX = 1f / Mathf.Sqrt(1f + slopeX * slopeX);
+            lutY[j] = y; lutCos[j] = cos; lutSin[j] = slope * cos;
+            lutX[j] = side * ui * ui; lutCosX[j] = cosX; lutSinX[j] = slopeX * cosX;
+        }
 
-            float cos = 1f / Mathf.Sqrt(1f + slope * slope), sin = slope * cos;
-            float cosX = 1f / Mathf.Sqrt(1f + slopeX * slopeX), sinX = slopeX * cosX;
+        Matrix4x4 m = fromPivot;
+        for (int i = 0; i < srcV.Length; i++)
+        {
+            int j0 = lutIndex[i]; float f = lutFrac[i], g = 1f - f;
+            float y = lutY[j0] * g + lutY[j0 + 1] * f;
+            float cos = lutCos[j0] * g + lutCos[j0 + 1] * f, sin = lutSin[j0] * g + lutSin[j0 + 1] * f;
+            float x = lutX[j0] * g + lutX[j0 + 1] * f;
+            float cosX = lutCosX[j0] * g + lutCosX[j0 + 1] * f, sinX = lutSinX[j0] * g + lutSinX[j0 + 1] * f;
 
             Vector3 p = srcV[i];
             float off = p.y - centreY;
             // Tilt the cross section along the spine curve (pitch), then bend sideways (yaw).
-            float pz = p.z - off * sin;
+            float pz = p.z - off * sin - p.x * sinX;
             float py = centreY + y + off * cos;
             float px = p.x * cosX + x;
-            pz -= p.x * sinX;
-            outV[i] = fromPivot.MultiplyPoint3x4(new Vector3(px, py, pz));
+            outV[i] = new Vector3(m.m00 * px + m.m01 * py + m.m02 * pz + m.m03,
+                                  m.m10 * px + m.m11 * py + m.m12 * pz + m.m13,
+                                  m.m20 * px + m.m21 * py + m.m22 * pz + m.m23);
 
             Vector3 n = srcN[i];
             float nz = n.z * cos - n.y * sin, ny = n.z * sin + n.y * cos;
             float nx = n.x * cosX + nz * sinX;
             nz = nz * cosX - n.x * sinX;
-            outN[i] = fromPivot.MultiplyVector(new Vector3(nx, ny, nz));
+            outN[i] = new Vector3(m.m00 * nx + m.m01 * ny + m.m02 * nz,
+                                  m.m10 * nx + m.m11 * ny + m.m12 * nz,
+                                  m.m20 * nx + m.m21 * ny + m.m22 * nz);
         }
-        work.vertices = outV;
-        work.normals = outN;
+        work.SetVertices(outV);
+        work.SetNormals(outN);
     }
 }
