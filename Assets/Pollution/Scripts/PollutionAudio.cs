@@ -54,6 +54,7 @@ public class PollutionAudio : MonoBehaviour
     {
         SortingBin.Sorted += OnSorted;
         GrabLogger.Grabbed += OnGrabbed;
+        DesktopControls.Grabbed += OnDesktopGrabbed;
         AssemblyStatus.Completed += OnAssemblyCompleted;
     }
 
@@ -61,6 +62,7 @@ public class PollutionAudio : MonoBehaviour
     {
         SortingBin.Sorted -= OnSorted;
         GrabLogger.Grabbed -= OnGrabbed;
+        DesktopControls.Grabbed -= OnDesktopGrabbed;
         AssemblyStatus.Completed -= OnAssemblyCompleted;
     }
 
@@ -99,6 +101,12 @@ public class PollutionAudio : MonoBehaviour
         bool bySocket = args.interactorObject is XRSocketInteractor;
         AudioClip clip = bySocket ? socketFill : grab;
         if (clip != null) AudioSource.PlayClipAtPoint(clip, trash.transform.position);   // 3D: heard where it happens
+    }
+
+    // Trash picked up with the G key (desktop test controls).
+    void OnDesktopGrabbed(GameObject trash)
+    {
+        if (grab != null) AudioSource.PlayClipAtPoint(grab, trash.transform.position);
     }
 
     void OnSorted(bool good, string trashTag)

@@ -30,9 +30,11 @@ public static class SetupGuidedPath
         }
 
         // ---------- Wrist panel ----------
-        // 240 x 140 canvas units * 0.0005 = 12 x 7 cm. Above the back of the left hand, tilted 45° toward the eyes.
-        Canvas wrist = MakeCanvas("WristPanel", leftHand, new Vector2(240, 140), 0.0005f);
-        wrist.transform.localPosition = new Vector3(0f, 0.05f, -0.05f);
+        // 240 x 140 canvas units * 0.00025 = 6 x 3.5 cm (a big watch). Above the back of the left hand, tilted toward the eyes.
+        Canvas wrist = MakeCanvas("WristPanel", leftHand, new Vector2(240, 140), 0.00025f);
+        wrist.gameObject.AddComponent<CanvasGroup>();
+        wrist.gameObject.AddComponent<WristPanelVisibility>();   // clear only when you look at your wrist
+        wrist.transform.localPosition = new Vector3(0f, 0.03f, -0.06f);
         wrist.transform.localRotation = Quaternion.Euler(45f, 0f, 0f);
         TMP_Text title = MakeText(wrist.transform, "StepTitle", "Étape 1 / 3", 20, new Vector2(0, 45), new Color(0.6f, 0.9f, 1f));
         TMP_Text step = MakeText(wrist.transform, "StepText", "1. Nettoie la plage", 26, new Vector2(0, 5), Color.white);

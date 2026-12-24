@@ -16,7 +16,14 @@ public class ReefHealth : MonoBehaviour
 {
     [Tooltip("Renderers of the corals and seaweed (filled by Tools > Ocean Explorer > Spread the reef).")]
     [SerializeField] private Renderer[] corals;
-    [SerializeField] private Color deadColor = Color.gray;
+    [Tooltip("Color of a dead coral: dark, washed-out grey.")]
+    [SerializeField] private Color deadColor = new Color(0.32f, 0.32f, 0.30f);
+    [Tooltip("How much brighter and more colorful the healthy coral is than its Blender color.")]
+    [SerializeField] private float colorBoost = 1.35f;
+    [Tooltip("Soft glow of a healthy coral (0 = none). The reef shines when it is saved.")]
+    [SerializeField] private float healthyGlow = 0.35f;
+    [Tooltip("Seconds for the color to move to the new health (smooth change).")]
+    [SerializeField] private float fadeTime = 1.5f;
     [Tooltip("On: each coral gets back the color of its own material. Off: uses Healthy Colors below.")]
     [SerializeField] private bool useMaterialColors = true;
     [SerializeField] private Color[] healthyColors;
@@ -33,6 +40,8 @@ public class ReefHealth : MonoBehaviour
     private int initialTrash = 0;
     private int lastRemaining = -1;
     private float nextCheck;
+    private float shownHealth;        // the health shown on the corals, moves smoothly toward Health
+    static readonly int EmissionColor = Shader.PropertyToID("_EmissionColor");
 
     void Start()
     {
@@ -45,7 +54,8 @@ public class ReefHealth : MonoBehaviour
             if (corals[i] == null) continue;
             materials[i] = corals[i].material;   // .material = a copy for this coral only
             bool ownColor = useMaterialColors || healthyColors == null || healthyColors.Length == 0;
-            healthyTargets[i] = ownColor ? materials[i].color : healthyColors[i % healthyColors.Length];
+            healthyTargets[i] = Boost(ownColor ? materials[i].color : healthyColors[i % healthyColors.Length]);
+            materials[i].EnableKeyword("_EMISSION");
             baseScales[i] = corals[i].transform.localScale;
         }
 
@@ -54,6 +64,13 @@ public class ReefHealth : MonoBehaviour
 
     void Update()
     {
+        // Smooth color change: the shown health moves toward the real health.
+        if (!Mathf.Approximately(shownHealth, Health))
+        {
+            shownHealth = Mathf.MoveTowards(shownHealth, Health, Time.deltaTime / Mathf.Max(fadeTime, 0.01f));
+            UpdateCorals(shownHealth);
+        }
+
         if (Time.time < nextCheck) return;
         nextCheck = Time.time + checkInterval;
 
@@ -63,8 +80,7 @@ public class ReefHealth : MonoBehaviour
         if (initialTrash == 0 || remaining == lastRemaining) return;
         lastRemaining = remaining;
 
-        Health = 1f - (float)remaining / initialTrash;
-        UpdateCorals(Health);
+        Health = 1f - (float)remaining / initialTrash;   // Update() fades the corals to it
 
         int pollution = Mathf.RoundToInt(100f * remaining / initialTrash);
         Debug.Log("Pollution : " + pollution + " %");
@@ -94,6 +110,13 @@ public class ReefHealth : MonoBehaviour
             && grab.firstInteractorSelecting is XRSocketInteractor;
     }
 
+    /// <summary>Brighter and more saturated version of a color (HSV: Hue, Saturation, Value).</summary>
+    Color Boost(Color c)
+    {
+        Color.RGBToHSV(c, out float hue, out float sat, out float val);
+        return Color.HSVToRGB(hue, Mathf.Clamp01(sat * colorBoost), Mathf.Clamp01(Mathf.Max(val * colorBoost, 0.85f)));
+    }
+
     void UpdateCorals(float health)
     {
         float sizeFactor = Mathf.Lerp(deadSize, 1f, health);
@@ -101,7 +124,10 @@ public class ReefHealth : MonoBehaviour
         for (int i = 0; i < corals.Length; i++)
         {
             if (corals[i] == null) continue;
-            materials[i].color = Color.Lerp(deadColor, healthyTargets[i], health);
+            // Ease-in: stays grey longer at the start, colors burst at the end.
+            float h = health * health;
+            materials[i].color = Color.Lerp(deadColor, healthyTargets[i], h);
+            materials[i].SetColor(EmissionColor, healthyTargets[i] * (healthyGlow * h));
             corals[i].transform.localScale = baseScales[i] * sizeFactor;   // grows on the spot, stays on the sea floor
         }
     }
