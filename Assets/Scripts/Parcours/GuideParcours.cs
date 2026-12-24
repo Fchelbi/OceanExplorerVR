@@ -4,7 +4,9 @@ using UnityEngine;
 using UnityEngine.UI;
 using System.Linq;
 using UnityEngine.XR.Interaction.Toolkit.Interactables;
+using UnityEngine.XR.Interaction.Toolkit;
 using UnityEngine.XR.Interaction.Toolkit.Interactors;
+using UnityEngine.XR.Interaction.Toolkit.Inputs.Haptics;
 using TMPro;
 
 /// <summary>
@@ -48,6 +50,32 @@ public class GuideParcours : MonoBehaviour
     public TMP_Text titreCarte, texteCarte;
     public BaliseGuide balise;
 
+    [Header("Sons (petits sons discrets, 2D)")]
+    public AudioSource sourceInterface;
+    public AudioClip sonEtape;
+    public AudioClip sonDecouverte;
+    public AudioClip sonFin;
+    [Range(0f, 1f)] public float volumeInterface = 0.45f;
+
+    [Header("Voix (facultatif : laisser vide = pas de voix, tout fonctionne)")]
+    public AudioSource sourceVoix;
+    public AudioClip voixAccueil;
+    public AudioClip voixBoule;
+    public AudioClip voixLanterne;
+    public AudioClip voixPlonger;
+    public AudioClip voixDecouvrir;
+    public AudioClip voixRemonter;
+    public AudioClip voixRemonterAvant;
+    public AudioClip voixFin;
+    [Tooltip("Rejouer la voix de l'étape quand l'aide est répétée (joueur bloqué).")]
+    public bool voixAvecAide = true;
+
+    [Header("Vibrations des manettes")]
+    [Range(0f, 1f)] public float vibrationPose = 0.7f;
+    public float dureeVibrationPose = 0.25f;
+    [Range(0f, 1f)] public float vibrationDecouverte = 0.35f;
+    public float dureeVibrationDecouverte = 0.1f;
+
     [Header("Réglages")]
     public float delaiAide = 30f;
     [Tooltip("Temps (s) pendant lequel il faut garder un animal en visée.")]
@@ -67,6 +95,13 @@ public class GuideParcours : MonoBehaviour
     CanvasGroup hudGroupe;
     readonly Vector3[] coins = new Vector3[4];
     AnimalDecouverte vise;
+    Transform viseurActif;
+    float dernierSon = -10f;
+    IXRSelectInteractor derniereMain;
+    float lacheeA = -10f;
+
+    /// <summary>Vrai pendant qu'une voix du guide est jouée (les ambiances baissent).</summary>
+    public bool VoixEnCours => sourceVoix != null && sourceVoix.isPlaying;
     bool blink;
 
     // ---------------------------------------------------------------- textes
@@ -117,6 +152,8 @@ public class GuideParcours : MonoBehaviour
         Afficher(hud, false);
         if (carteAnimal) carteAnimal.SetActive(false);
         if (balise) balise.Cacher();
+        if (boule) boule.selectExited.AddListener(OnBouleLachee);
+        if (phare && phare.socket) phare.socket.selectEntered.AddListener(OnBoulePosee);
         if (hud) { hudGroupe = hud.GetComponent<CanvasGroup>(); if (hudGroupe == null) hudGroupe = hud.gameObject.AddComponent<CanvasGroup>(); }
         EtapeActuelle = Etape.Accueil;
         EtapeChangee?.Invoke(Etape.Accueil);
@@ -172,7 +209,56 @@ public class GuideParcours : MonoBehaviour
         visee = 0f; vise = null;
         MettreAJourTextes();
         if (e == Etape.Fin) MontrerFin();
+        // son discret + voix facultative (le son d'étape ne recouvre pas un son qui vient d'être joué)
+        if (e == Etape.Fin) Son(sonFin, true);
+        else if (e != Etape.Accueil) Son(sonEtape, false);
+        Voix(VoixDe(e));
         EtapeChangee?.Invoke(e);
+    }
+
+    // ---------------------------------------------------------------- sons, voix, vibrations
+    void Son(AudioClip c, bool prioritaire)
+    {
+        if (c == null || sourceInterface == null) return;
+        if (!prioritaire && Time.unscaledTime - dernierSon < 1.2f) return;   // pas de superposition gênante
+        if (prioritaire) sourceInterface.Stop();
+        sourceInterface.PlayOneShot(c, volumeInterface);
+        dernierSon = Time.unscaledTime;
+    }
+
+    AudioClip VoixDe(Etape e) => e switch
+    {
+        Etape.Accueil => voixAccueil, Etape.Boule => voixBoule, Etape.Lanterne => voixLanterne, Etape.Plonger => voixPlonger,
+        Etape.Decouvrir => voixDecouvrir, Etape.Remonter => voixRemonter, Etape.RemonterAvant => voixRemonterAvant, Etape.Fin => voixFin, _ => null
+    };
+
+    /// <summary>Joue une voix ; jamais deux voix en même temps. Emplacement vide : rien ne se passe.</summary>
+    void Voix(AudioClip c)
+    {
+        if (c == null || sourceVoix == null) return;
+        sourceVoix.Stop();
+        sourceVoix.clip = c;
+        sourceVoix.Play();
+    }
+
+    static void Vibrer(Component main, float amplitude, float duree)
+    {
+        if (main == null || amplitude <= 0f) return;
+        var h = main.GetComponentInParent<HapticImpulsePlayer>();
+        if (h != null) h.SendHapticImpulse(amplitude, duree);
+    }
+
+    void OnBouleLachee(SelectExitEventArgs args)
+    {
+        if (args.interactorObject is XRSocketInteractor) return;
+        derniereMain = args.interactorObject; lacheeA = Time.time;
+    }
+
+    void OnBoulePosee(SelectEnterEventArgs args)
+    {
+        // la main qui vient de lâcher la boule dans la lanterne vibre (la prise vibre déjà via XRI)
+        if (derniereMain != null && Time.time - lacheeA < 1.5f) Vibrer(derniereMain.transform, vibrationPose, dureeVibrationPose);
+        derniereMain = null;
     }
 
     void MettreAJourTextes()
@@ -227,6 +313,7 @@ public class GuideParcours : MonoBehaviour
             dernierProgres = Time.time;
             if (texteAide) texteAide.text = Aide(EtapeActuelle);
             blink = true;
+            if (voixAvecAide && !VoixEnCours) Voix(VoixDe(EtapeActuelle));
             AideRepetee?.Invoke(EtapeActuelle);
         }
         if (texteAide && blink)
@@ -333,7 +420,7 @@ public class GuideParcours : MonoBehaviour
                 if (dist > portee || dist < 1e-3f) continue;
                 float tol = Mathf.Max(3f, 0.6f * Mathf.Atan2(b.extents.magnitude, dist) * Mathf.Rad2Deg);
                 float ang = Vector3.Angle(o.forward, to);
-                if (ang < tol && ang < meilleurAngle) { meilleurAngle = ang; meilleur = a; }
+                if (ang < tol && ang < meilleurAngle) { meilleurAngle = ang; meilleur = a; viseurActif = o; }
             }
         }
         if (meilleur != null && meilleur == vise) visee += Time.deltaTime;
@@ -362,6 +449,9 @@ public class GuideParcours : MonoBehaviour
         }
         dernierProgres = Time.time;   // le joueur avance : on ne répète pas l'aide
         MettreAJourTextes();
+        Son(sonDecouverte, true);
+        Vibrer(viseurActif, vibrationDecouverte, dureeVibrationDecouverte);
+        if (a.voix != null) Voix(a.voix);
         AnimalDecouvert?.Invoke(a);
     }
 
