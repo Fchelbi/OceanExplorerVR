@@ -46,7 +46,8 @@ public class BodyUndulation : MonoBehaviour
 
     void OnEnable()
     {
-        if (!Application.isPlaying)
+        // Préparé une seule fois : une pause (AnimauxSelonZone) ne recopie pas les maillages à la reprise.
+        if (!Application.isPlaying || parts.Count > 0)
             return;
 
         Vector3 head = headAxis.normalized;
@@ -92,7 +93,8 @@ public class BodyUndulation : MonoBehaviour
         }
     }
 
-    void OnDisable()
+    // En pause, le poisson garde sa dernière pose ; les maillages d'origine sont remis à la destruction.
+    void OnDestroy()
     {
         foreach (var p in parts)
         {

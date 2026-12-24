@@ -80423,26 +80423,41 @@ MonoBehaviour:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 2095886998}
-  m_Enabled: 0
+  m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 4f33898e035ecfe4da11b3bee038d27a, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::AnimauxSelonZone
-  scriptsSousMarins:
+  scriptsAnimaux:
   - SharkWander
+  - SharkOrbit
   - BodyUndulation
   - BakedUndulation
+  - JellyfishDrift
+  - JellyfishWander
   - SeaTurtleSwim
   - OctopusSwim
   - LeviathanSwim
-  - JellyfishWander
   - SeahorseSwim
-  scriptsSurface:
-  - FlamingoFlock
+  - TortueNage
+  - DolphinSwim
+  animauxSansScript:
+  - seaturtle
+  - alien_in_the_water
+  - seahorse
+  - tropical_fish
+  - futuristic_bioluminescent
+  - bloop_
+  niveauEau: 6000
   hauteurSurface: 6200
   hauteurSousEau: 6000
-  distanceAnimee: 1500
-  intervalle: 0.5
+  distanceProche: 600
+  distanceVue: 9000
+  distanceProcheSurface: 4000
+  distanceVueSurface: 40000
+  margeChamp: 25
+  delaiSortie: 1.5
+  intervalle: 0.25
   couperOmbres: 1
 --- !u!4 &2095887000
 Transform:
