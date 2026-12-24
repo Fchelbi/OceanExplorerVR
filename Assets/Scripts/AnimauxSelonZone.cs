@@ -73,6 +73,12 @@ public class AnimauxSelonZone : MonoBehaviour
     public int NombreAnimes { get { int n = 0; foreach (var a in animaux) if (a.anime) n++; return n; } }
 
     /// <summary>Force la zone (true = surface) ; LibererZone revient au calcul automatique.</summary>
+    [Tooltip("Décoche 'Update When Offscreen' des maillages animés : ils ne sont plus déformés hors du champ de vision.")]
+    public bool couperSkinningHorsChamp = true;
+    [Tooltip("Agrandissement des bornes des maillages animés (évite qu'un animal disparaisse au bord de l'écran).")]
+    public float margeBornes = 1.6f;
+    readonly Dictionary<SkinnedMeshRenderer, Bounds> horsChamp = new Dictionary<SkinnedMeshRenderer, Bounds>();
+
     public void ForcerZone(bool surface) { zoneForcee = surface ? 1 : 0; Appliquer(); }
     public void LibererZone() { zoneForcee = -1; }
 
@@ -83,6 +89,8 @@ public class AnimauxSelonZone : MonoBehaviour
         foreach (var a in animaux) { Reprendre(a); Montrer(a); }
         foreach (var kv in ombres) if (kv.Key) kv.Key.shadowCastingMode = kv.Value;
         foreach (var kv in cullings) if (kv.Key) kv.Key.cullingMode = kv.Value;
+        foreach (var kv in horsChamp) if (kv.Key) { kv.Key.updateWhenOffscreen = true; kv.Key.localBounds = kv.Value; }
+        horsChamp.Clear();
         ombres.Clear(); cullings.Clear(); animaux.Clear(); parTransform.Clear(); connus.Clear(); racinesConnues.Clear(); zone = -1;
     }
 
@@ -92,7 +100,9 @@ public class AnimauxSelonZone : MonoBehaviour
         // ils ignorent les animaux dont le script est coupé au démarrage.
         if (Time.timeSinceLevelLoad < 1.5f) return;
         // Les bancs de poissons sont créés juste après le lancement : on cherche souvent au début, puis rarement.
-        if (Time.time >= prochainScan) { prochainScan = Time.time + (Time.time < 10f ? 1f : 4f); Scanner(); }
+        // Les bancs sont tous créés dans les premières secondes : après 30 s on ne cherche plus
+        // (la recherche de tous les scripts de la scène provoquait une saccade de ~13 ms toutes les 4 s).
+        if (Time.timeSinceLevelLoad < 30f && Time.time >= prochainScan) { prochainScan = Time.time + (Time.timeSinceLevelLoad < 10f ? 1f : 5f); Scanner(); }
         if (Time.time >= prochain) { prochain = Time.time + intervalle; Appliquer(); }
     }
 
@@ -112,6 +122,19 @@ public class AnimauxSelonZone : MonoBehaviour
             foreach (var n in animauxSansScript)
                 if (r.name.StartsWith(n)) { racinesConnues.Add(r.transform); Suivre(r.transform); break; }
         }
+        // Maillages animés (skinning) : beaucoup de modèles importés ont "Update When Offscreen" coché,
+        // ce qui force Unity à déformer chaque animal même hors du champ de vision (≈ 10 ms par image
+        // sous l'eau). On le décoche et on agrandit leurs bornes pour qu'ils ne disparaissent pas au bord de l'écran.
+        if (couperSkinningHorsChamp)
+            foreach (var smr in FindObjectsByType<SkinnedMeshRenderer>())
+            {
+                if (!smr.updateWhenOffscreen || horsChamp.ContainsKey(smr) || smr.GetComponentInParent<Unity.XR.CoreUtils.XROrigin>()) continue;
+                var b = smr.localBounds;
+                horsChamp[smr] = b;
+                smr.updateWhenOffscreen = false;
+                b.extents *= margeBornes;
+                smr.localBounds = b;
+            }
         zone = -1; // réappliquer avec les nouveaux animaux
     }
 
