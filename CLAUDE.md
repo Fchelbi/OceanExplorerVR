@@ -25,13 +25,19 @@
 - **Beach sand = `PlaneShape_2`** (no collider by default). Water = `PlaneShape_0` / `PlaneShape_1`. Her animals: sharks, jellyfish, turtles, seahorse, octopus, leviathan, dolphins (DolphinPod), flamingos, alligators (AlligatorWalk on PlaneShape_2).
 - Her scripts live in `Assets/Scripts/`, assets in `Assets/AssetsItaf/` — don't edit them.
 
-## Current task (integration)
-In **Pollution_Underwater**: one single XR Origin (hers), my `Gameplay` (bins + TrashSpawner, without my own XR Origin) and `ship-wreck` placed **on the beach sand next to the player**, trash must not fall through the sand (Mesh Collider on PlaneShape_2 or an invisible SafetyFloor), her Near-Far Interactors need my interaction layers (TrashPlastic, TrashGlass, TrashMetal + Default) so she can grab my trash. Problem so far: the player still starts in the water.
+## Current task: individual validation in Pollution_Demo
+I now work in **Pollution_Demo** (local only, not in Git) for my individual validation. Follow the "Next goals" plan below in that scene.
+
+## Integration (paused)
+Work in **Pollution_Underwater** is paused (last commit c279e5c on `pollution`). State when paused:
+- Fixed: player started in the water because her XR Origin was outside the `DomeBoundary` dome (pulled back to y=0, the sea floor) and the sand's Mesh Collider had no mesh. My editor tool **Tools > Ocean Explorer > Place my work on the beach** (`Assets/Pollution/Editor/PlaceOnBeach.cs`) fixed both: bins on the sand at about (1727, 6923, 3733), water level ≈ 6920.8.
+- Added `WalkSwimModes` (`Assets/Pollution/Scripts`): frees the arrow keys from the XR Interaction Simulator (her script only handles the old XR Device Simulator), walk 4 on the beach, swim 300 underwater. Not yet tested in Play mode and not yet added to the scene.
+- Still to do when resuming: test walking, her Near-Far Interactors need my interaction layers (TrashPlastic, TrashGlass, TrashMetal + Default) so she can grab my trash.
 
 ## Next goals for the final individual validation (S13)
 Teacher wants: an immersive **guided** XR experience, no placeholders, audio (ambient + effects + **voice lines**), optimization (her models are ~549 MB), branding (team).
 My plan, in order:
-1. Integration above.
+1. Integration above (paused; resume later).
 2. **Trash detector** in the left hand: hidden trash on the beach and underwater glows + beeps faster when close.
 3. **Underwater trash** (bags, cans, nets) collected while swimming.
 4. **Reef comes back to life**: corals/seaweed grey → colorful, water murky → clear, as the cleaning % rises (ReefHealth).
