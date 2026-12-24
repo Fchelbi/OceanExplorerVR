@@ -26,7 +26,10 @@ public class SeaweedSway : MonoBehaviour
                 segments.Add(t);
                 rest.Add(t.localRotation);
                 int level = t.name.Length > 3 ? t.name[3] - '0' : 0;
-                phase.Add(level * 0.7f + t.parent.GetInstanceID() % 10 * 0.6f);   // wave goes up the blade
+                Transform blade = t;                                              // the blade this segment belongs to
+                while (blade.parent != null && blade.name.StartsWith("Seg")) blade = blade.parent;
+                float bladeOffset = (blade.position.x * 3.1f + blade.position.z * 1.7f) % (Mathf.PI * 2f);
+                phase.Add(level * 0.7f + bladeOffset);   // wave goes up the blade, each blade at its own moment
             }
     }
 
