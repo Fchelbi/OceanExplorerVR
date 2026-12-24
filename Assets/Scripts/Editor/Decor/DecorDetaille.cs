@@ -29,7 +29,7 @@ public static class DecorDetaille
             AssetDatabase.CreateAsset(m, p);
         }
         m.SetColor("_BaseColor", c); m.SetFloat("_Smoothness", lisse); m.SetFloat("_Metallic", metal);
-        if (emission.HasValue) { m.EnableKeyword("_EMISSION"); m.SetColor("_EmissionColor", emission.Value); m.globalIlluminationFlags = MaterialGlobalIlluminationFlags.None; }
+        if (emission.HasValue) { m.EnableKeyword("_EMISSION"); m.SetKeyword(new UnityEngine.Rendering.LocalKeyword(m.shader, "_EMISSION"), true); m.SetColor("_EmissionColor", emission.Value); m.globalIlluminationFlags = MaterialGlobalIlluminationFlags.RealtimeEmissive; }   // sinon URP retire _EMISSION au réimport
         m.enableInstancing = true;
         EditorUtility.SetDirty(m);
         return m;
@@ -474,6 +474,74 @@ public static class DecorDetaille
             foreach (var old in new[] { "Corps", "Bande", "Mat", "Boule" }) Desactiver(b.Find(old));
         }
         EditorSceneManager.MarkSceneDirty(UnityEngine.SceneManagement.SceneManager.GetActiveScene());
+        return tris;
+    }
+
+    // ================================================================ BOULE
+    [MenuItem("OceanExplorer/Décor/5 - Boule détaillée")]
+    public static void MenuBoule() { Debug.Log("Boule : " + ConstruireBoule() + " triangles"); }
+
+    /// <summary>
+    /// Boule du phare (repère local : rayon 0,5) : verre turquoise lumineux à facettes, cœur brillant taillé
+    /// (renderer piloté par PhareActivation), fine armature en métal doré. Rigidbody, collider, Grab, attache,
+    /// flottaison (GlobeReturnHome) inchangés. L'ancienne sphère « Coeur du Phare » est gardée, rendu coupé.
+    /// </summary>
+    public static int ConstruireBoule()
+    {
+        var b = GameObject.Find("GlobeDesVagues").transform;
+        var vieux = b.Find("Coeur du Phare");
+        // cœur opaque émissif : PhareActivation règle son _EmissionColor (repos / allumé) comme pour l'ancienne sphère
+        var matCoeur = Mat("CoeurBrillant", new Color(1f, 0.82f, 0.3f), 0.85f, 0f, new Color(1f, 0.7f, 0.2f));
+
+        // ---- verre : copie du matériau Vitre, teinté turquoise, très lisse (reflets), légère lueur ; dessiné après le cœur
+        string pv = $"{Dossier}/VerreBoule.mat";
+        var verre = AssetDatabase.LoadAssetAtPath<Material>(pv);
+        if (verre == null) { verre = new Material(Existant("Vitre")); AssetDatabase.CreateAsset(verre, pv); }
+        verre.CopyPropertiesFromMaterial(Existant("Vitre"));
+        verre.SetColor("_BaseColor", new Color(0.55f, 0.93f, 0.95f, 0.22f));
+        verre.SetFloat("_Smoothness", 0.97f); verre.SetFloat("_Metallic", 0.1f);
+        verre.EnableKeyword("_EMISSION"); verre.SetColor("_EmissionColor", new Color(0.03f, 0.2f, 0.2f)); verre.globalIlluminationFlags = MaterialGlobalIlluminationFlags.RealtimeEmissive;
+        verre.renderQueue = 3010; verre.enableInstancing = true;
+        EditorUtility.SetDirty(verre);
+        var or = Mat("OrBoule", new Color(1f, 0.78f, 0.32f), 0.7f, 0.55f);
+
+        // ---- maillage du verre : sphère à facettes (20 x 12)
+        var mv = new MaillageLowPoly(1);
+        var prof = new List<Vector2>();
+        for (int i = 0; i <= 12; i++) { float a = -90f + 180f * i / 12f; prof.Add(V(0.49f * Mathf.Cos(a * Mathf.Deg2Rad), 0.49f * Mathf.Sin(a * Mathf.Deg2Rad))); }
+        prof[0] = V(0, -0.49f); prof[12] = V(0, 0.49f);
+        mv.Revolution(0, prof, 20, 9f);
+        // ---- cœur taillé : pierre à facettes
+        var mc = new MaillageLowPoly(1);
+        mc.Rocher((c, n) => 0, Vector3.zero, new Vector3(0.27f, 0.31f, 0.27f), 1, 0.12f, 5);
+        // ---- armature dorée
+        var ma = new MaillageLowPoly(1);
+        for (int i = 0; i < 4; i++) ma.Anneau(0, Vector3.zero, 0.5f, 0.011f, 32, 5, Quaternion.Euler(0, i * 45f, 0) * Quaternion.Euler(0, 0, 90));   // méridiens
+        ma.Anneau(0, Vector3.zero, 0.505f, 0.017f, 32, 6);                                                                                      // équateur
+        foreach (float y in new[] { -0.3f, 0.3f }) ma.Anneau(0, new Vector3(0, y, 0), Mathf.Sqrt(0.25f - y * y) + 0.004f, 0.008f, 28, 5);    // tropiques
+        ma.Revolution(0, new[] { V(0f, 0.47f), V(0.13f, 0.47f), V(0.12f, 0.5f), V(0.07f, 0.535f), V(0.03f, 0.545f), V(0f, 0.55f) }, 12);         // calotte haute
+        ma.Revolution(0, new[] { V(0f, -0.56f), V(0.03f, -0.55f), V(0.08f, -0.53f), V(0.12f, -0.5f), V(0.13f, -0.47f), V(0f, -0.47f) }, 12);      // calotte basse
+        ma.Revolution(0, new[] { V(0f, -0.63f), V(0.02f, -0.6f), V(0.025f, -0.56f), V(0f, -0.56f) }, 8);                                        // pointe
+        ma.Anneau(0, new Vector3(0, 0.6f, 0), 0.045f, 0.01f, 12, 5, Quaternion.Euler(90, 0, 0));                                                   // anneau
+        for (int i = 0; i < 8; i++)                                                                                                             // rivets
+            ma.Rocher((c, n) => 0, Quaternion.Euler(0, i * 45f, 0) * new Vector3(0, 0, 0.52f), Vector3.one * 0.022f, 0, 0.05f, i);
+
+        int tris = mv.Triangles + mc.Triangles + ma.Triangles;
+        var gVerre = Poser(b, "Verre de la boule", mv.Construire("BouleVerre"), new[] { verre }, false, false);
+        var gCoeur = Poser(b, "Coeur brillant", mc.Construire("BouleCoeur"), new[] { matCoeur }, false, false);
+        var gArm = Poser(b, "Armature dorée", ma.Construire("BouleArmature"), new[] { or }, false, true);
+        gVerre.transform.SetSiblingIndex(0);   // premier rendu trouvé : la balise entoure toute la boule
+        gCoeur.transform.SetSiblingIndex(1); gArm.transform.SetSiblingIndex(2);
+        Desactiver(vieux);
+        // PhareActivation fait briller le nouveau cœur
+        foreach (var pa in Object.FindObjectsByType<PhareActivation>(FindObjectsInactive.Include))
+        {
+            var so = new SerializedObject(pa);
+            var pr = so.FindProperty("boule");
+            if (pr != null && (pr.objectReferenceValue == null || pr.objectReferenceValue == vieux.GetComponent<MeshRenderer>()))
+            { pr.objectReferenceValue = gCoeur.GetComponent<MeshRenderer>(); so.ApplyModifiedProperties(); }
+        }
+        EditorSceneManager.MarkSceneDirty(b.gameObject.scene);
         return tris;
     }
 }
