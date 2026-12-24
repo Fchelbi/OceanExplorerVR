@@ -143,6 +143,9 @@ public class DolphinPod : MonoBehaviour
     {
         if (FindAnyObjectByType<DolphinPod>() != null)
             return;
+        // Pas de dauphins dans une scène qui contient le marqueur SansDauphins (retirer le marqueur pour les remettre).
+        if (FindAnyObjectByType<SansDauphins>() != null)
+            return;
         // Always created: it turns itself off, with a warning, when there is no dolphin model.
         new GameObject("DolphinPod").AddComponent<DolphinPod>();
     }
