@@ -1,0 +1,181 @@
+using System.Collections.Generic;
+using TMPro;
+using UnityEngine;
+using UnityEngine.XR.Interaction.Toolkit;
+using UnityEngine.XR.Interaction.Toolkit.Inputs.Haptics;
+using UnityEngine.XR.Interaction.Toolkit.Interactors;
+
+/// <summary>
+/// Guided path of the beach mission (Pollution_Demo). It LISTENS to my events, like PollutionAudio:
+///   Step 1 "Nettoie la plage"          counter = beach trash sorted (TrashSpawner.Remaining)
+///   Step 2 "Trie sur le bateau"         counter = boat bins filled (sockets)
+///   Step 3 "Plonge pour voir le récif"  after AssemblyStatus.Completed: final screen (reef %, score, time)
+/// The wrist panel (on the left controller) shows the current step and the counter.
+/// Haptics: the controller vibrates when it grabs trash, and on a good sort (SortingBin.Sorted).
+/// Voice lines are played by PollutionAudio on the same events, so voice and panel always match.
+/// Created by Tools > Ocean Explorer > Set up guided path.
+/// </summary>
+public class GuidedPath : MonoBehaviour
+{
+    [Header("Wrist panel (left hand)")]
+    public TMP_Text stepTitle;     // "Étape 1 / 3"
+    public TMP_Text stepText;      // "Nettoie la plage"
+    public TMP_Text counterText;   // "Déchets : 3 / 15"
+
+    [Header("Final screen")]
+    public GameObject finalScreen;
+    public TMP_Text finalText;
+    [Tooltip("Distance in front of the player where the final screen appears (metres).")]
+    public float finalDistance = 1.6f;
+
+    [Header("Game")]
+    public TrashSpawner beachSpawner;
+    public ReefHealth reef;
+    [Tooltip("Number of boat bins (sockets) to fill in step 2.")]
+    public int boatSockets = 3;
+
+    [Header("Score")]
+    public int pointsGoodSort = 10;
+    public int pointsWrongSort = -5;
+    public int pointsBoatBin = 20;
+
+    [Header("Haptics (vibration)")]
+    [Range(0f, 1f)] public float grabAmplitude = 0.3f;
+    public float grabDuration = 0.08f;
+    [Range(0f, 1f)] public float goodSortAmplitude = 0.7f;
+    public float goodSortDuration = 0.25f;
+
+    private int step = 1;
+    private int score, goodSorts, wrongSorts;
+    private float startTime, endTime = -1f, lastWrong = -999f;
+    private readonly HashSet<GrabLogger> trashInBoatBins = new HashSet<GrabLogger>();
+    private HapticImpulsePlayer lastHand;   // the controller that grabbed trash last
+
+    static readonly string[] StepNames = { "", "Nettoie la plage", "Trie sur le bateau", "Plonge pour voir le récif" };
+
+    void OnEnable()
+    {
+        SortingBin.Sorted += OnSorted;
+        GrabLogger.Grabbed += OnGrabbed;
+        AssemblyStatus.Completed += OnCompleted;
+    }
+
+    void OnDisable()
+    {
+        SortingBin.Sorted -= OnSorted;
+        GrabLogger.Grabbed -= OnGrabbed;
+        AssemblyStatus.Completed -= OnCompleted;
+    }
+
+    void Start()
+    {
+        if (beachSpawner == null) beachSpawner = FindAnyObjectByType<TrashSpawner>();
+        if (reef == null) reef = FindAnyObjectByType<ReefHealth>();
+        if (finalScreen != null) finalScreen.SetActive(false);
+        startTime = Time.time;
+    }
+
+    void Update()
+    {
+        // Step 1 -> 2: every piece of beach trash was sorted.
+        if (step == 1 && beachSpawner != null && beachSpawner.SpawnedCount > 0 && beachSpawner.Remaining == 0)
+            step = 2;
+
+        RefreshPanel();
+        if (step == 3) RefreshFinalScreen();   // the reef % keeps going up if the last trash is sorted
+    }
+
+    // ---------------- Events ----------------
+
+    void OnGrabbed(GrabLogger trash, SelectEnterEventArgs args)
+    {
+        if (args.interactorObject is XRSocketInteractor)
+        {
+            if (trashInBoatBins.Add(trash)) score += pointsBoatBin;   // each trash counts once
+            return;
+        }
+        // Grabbed by a hand: remember it, and vibrate it.
+        lastHand = args.interactorObject.transform.GetComponentInParent<HapticImpulsePlayer>();
+        if (lastHand != null) lastHand.SendHapticImpulse(grabAmplitude, grabDuration);
+    }
+
+    void OnSorted(bool good, string trashTag)
+    {
+        if (good)
+        {
+            goodSorts++;
+            score += pointsGoodSort;
+            if (lastHand != null) lastHand.SendHapticImpulse(goodSortAmplitude, goodSortDuration);   // the hand that threw it
+        }
+        else if (Time.time - lastWrong > 2f)   // one wrong bin can touch the trigger several times
+        {
+            lastWrong = Time.time;
+            wrongSorts++;
+            score = Mathf.Max(0, score + pointsWrongSort);
+        }
+    }
+
+    void OnCompleted()
+    {
+        if (step == 3) return;
+        step = 3;
+        endTime = Time.time;
+        ShowFinalScreen();
+    }
+
+    // ---------------- Display ----------------
+
+    void RefreshPanel()
+    {
+        if (stepTitle != null) stepTitle.text = $"Étape {step} / 3";
+        if (stepText != null) stepText.text = $"{step}. {StepNames[step]}";
+        if (counterText == null) return;
+
+        if (step == 1 && beachSpawner != null)
+            counterText.text = $"Déchets : {beachSpawner.SpawnedCount - beachSpawner.Remaining} / {beachSpawner.SpawnedCount}";
+        else if (step == 2)
+            counterText.text = $"Déchets : {CountFilledSockets()} / {boatSockets}";
+        else
+            counterText.text = "Appuie sur le bouton vert !";
+    }
+
+    int CountFilledSockets()
+    {
+        int n = 0;
+        foreach (GrabLogger trash in trashInBoatBins)
+            if (trash != null && trash.TryGetComponent(out UnityEngine.XR.Interaction.Toolkit.Interactables.XRGrabInteractable g)
+                && g.isSelected && g.firstInteractorSelecting is XRSocketInteractor) n++;
+        return n;
+    }
+
+    void ShowFinalScreen()
+    {
+        if (finalScreen == null) return;
+        // In front of the player, at eye height, facing them.
+        Transform head = Camera.main != null ? Camera.main.transform : null;
+        if (head != null)
+        {
+            Vector3 forward = Vector3.ProjectOnPlane(head.forward, Vector3.up).normalized;
+            if (forward.sqrMagnitude < 0.01f) forward = Vector3.forward;
+            finalScreen.transform.position = head.position + forward * finalDistance;
+            finalScreen.transform.rotation = Quaternion.LookRotation(forward, Vector3.up);
+        }
+        finalScreen.SetActive(true);
+        RefreshFinalScreen();
+    }
+
+    void RefreshFinalScreen()
+    {
+        if (finalText == null) return;
+        int reefPercent = reef != null ? Mathf.RoundToInt(reef.Health * 100f) : 100;
+        float seconds = (endTime > 0f ? endTime : Time.time) - startTime;
+        string title = reefPercent >= 100 ? "Récif sauvé : 100 %" : $"Récif : {reefPercent} %";
+        finalText.text =
+            $"<size=140%><b>{title}</b></size>\n\n" +
+            $"Score : {score}\n" +
+            $"Temps : {(int)seconds / 60:00}:{(int)seconds % 60:00}\n" +
+            $"Bons tris : {goodSorts}   Erreurs : {wrongSorts}\n\n" +
+            (reefPercent >= 100 ? "Appuie sur le bouton vert pour plonger !"
+                                : "Trie le dernier déchet du bateau pour sauver tout le récif.");
+    }
+}
