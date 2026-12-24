@@ -25,14 +25,14 @@ public class NageurLocomotion : MonoBehaviour
     [Tooltip("Repère pour la vitesse limitée près du phare.")]
     public Transform lighthouse;
 
-    [Header("Vitesses (m/s)")]
-    public float baseSpeed = 2f;
+    [Header("Vitesses (m/s ressentis, multipliées par l'échelle du XR Origin)")]
+    public float baseSpeed = 2.5f;
     [Tooltip("Vitesse max en accélérant près du phare.")]
-    public float boostSpeedNear = 8f;
+    public float boostSpeedNear = 5f;
     [Tooltip("Vitesse max en accélérant loin du phare.")]
-    public float boostSpeedFar = 80f;
-    [Tooltip("Distance (m) au phare en dessous de laquelle la vitesse reste limitée.")]
-    public float nearRadius = 40f;
+    public float boostSpeedFar = 25f;
+    [Tooltip("Distance (m ressentis) au phare en dessous de laquelle la vitesse reste limitée.")]
+    public float nearRadius = 25f;
     [Tooltip("Temps (s) pour atteindre la vitesse max en accélérant.")]
     public float boostRampTime = 2f;
 
@@ -99,7 +99,9 @@ public class NageurLocomotion : MonoBehaviour
         // Accélération progressive
         float target = boostAction.IsPressed() ? 1f : 0f;
         boost = Mathf.MoveTowards(boost, target, Time.deltaTime / Mathf.Max(0.05f, boostRampTime));
-        bool near = lighthouse != null && Vector3.Distance(cam.position, lighthouse.position) < nearRadius;
+        // Echelle du joueur : XRI multiplie déjà la vitesse du joystick gauche par localScale.x
+        float scale = Mathf.Max(0.0001f, transform.localScale.x);
+        bool near = lighthouse != null && Vector3.Distance(cam.position, lighthouse.position) < nearRadius * scale;
         float maxSpeed = near ? boostSpeedNear : boostSpeedFar;
         float speed = Mathf.Lerp(baseSpeed, maxSpeed, boost * boost); // démarre doucement
         if (leftStickMove != null) leftStickMove.moveSpeed = speed;
@@ -117,7 +119,7 @@ public class NageurLocomotion : MonoBehaviour
             v += Mathf.Sign(rs.y) * Mathf.InverseLerp(deadZone, 1f, Mathf.Abs(rs.y));
         v = Mathf.Clamp(v, -1f, 1f);
 
-        Vector3 velocity = (move + Vector3.up * v) * speed;
+        Vector3 velocity = (move + Vector3.up * v) * speed * scale;
         if (velocity.sqrMagnitude > 1e-6f)
             controller.Move(velocity * Time.deltaTime);
     }

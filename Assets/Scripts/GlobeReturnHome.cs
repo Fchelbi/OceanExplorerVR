@@ -17,9 +17,9 @@ public class GlobeReturnHome : MonoBehaviour
     [Header("Flottaison")]
     [Tooltip("Surfaces d'eau animées. Vide : les PlaneShape animées de la scène sont trouvées automatiquement.")]
     public SkinnedMeshRenderer[] waveSurfaces;
-    [Tooltip("Hauteur du centre de la boule au-dessus de l'eau, en mètres.")]
+    [Tooltip("Hauteur du centre de la boule au-dessus de l'eau, pour une boule de 1 m (proportionnelle à la taille).")]
     public float floatOffset = 0.15f;
-    [Tooltip("Amplitude du balancement, en mètres.")]
+    [Tooltip("Amplitude du balancement pour une boule de 1 m (proportionnelle à la taille).")]
     public float bobAmplitude = 0.06f;
     [Tooltip("Durée d'un balancement, en secondes.")]
     public float bobPeriod = 3.5f;
@@ -61,6 +61,9 @@ public class GlobeReturnHome : MonoBehaviour
         grab.selectExited.RemoveListener(OnSelectExited);
     }
 
+    // Les réglages sont donnés pour une boule de 1 m : ils suivent l'échelle de l'objet.
+    float SizeFactor => Mathf.Abs(transform.lossyScale.y);
+
     void Start()
     {
         var surfaces = new List<SkinnedMeshRenderer>();
@@ -92,8 +95,8 @@ public class GlobeReturnHome : MonoBehaviour
     Vector3 FloatTarget()
     {
         float y = home.y;
-        if (water != null && water.IsValid) y = water.SampleHeight() + floatOffset;
-        y += Mathf.Sin(Time.time * 2f * Mathf.PI / Mathf.Max(0.1f, bobPeriod)) * bobAmplitude;
+        if (water != null && water.IsValid) y = water.SampleHeight() + floatOffset * SizeFactor;
+        y += Mathf.Sin(Time.time * 2f * Mathf.PI / Mathf.Max(0.1f, bobPeriod)) * bobAmplitude * SizeFactor;
         return new Vector3(home.x, y, home.z);
     }
 
