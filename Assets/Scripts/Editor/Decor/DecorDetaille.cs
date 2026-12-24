@@ -1,0 +1,306 @@
+﻿using System.Collections.Generic;
+using UnityEditor;
+using UnityEditor.SceneManagement;
+using UnityEngine;
+
+/// <summary>
+/// Remplace le visuel des décors faits de formes simples (phare, ponton, rocher, bouées, boule)
+/// par des maillages low poly détaillés, construits par code (Blender n'étant pas disponible).
+/// Les anciens visuels sont seulement désactivés (retour arrière possible) ; positions, tailles,
+/// colliders, scripts, Grab et Socket ne sont pas modifiés.
+/// Menu : OceanExplorer > Décor.
+/// </summary>
+public static class DecorDetaille
+{
+    public const string Dossier = "Assets/AssetsItaf/Decor";
+    const string Phare = "Assets/AssetsItaf/Phare/";
+
+    static Vector2 V(float r, float y) => new Vector2(r, y);
+
+    // ---------------------------------------------------------------- matériaux (URP Lit, couleurs unies comme l'île)
+    public static Material Mat(string nom, Color c, float lisse = 0.25f, float metal = 0f, Color? emission = null)
+    {
+        string p = $"{Dossier}/{nom}.mat";
+        var m = AssetDatabase.LoadAssetAtPath<Material>(p);
+        if (m == null)
+        {
+            System.IO.Directory.CreateDirectory(Dossier);
+            m = new Material(Shader.Find("Universal Render Pipeline/Lit"));
+            AssetDatabase.CreateAsset(m, p);
+        }
+        m.SetColor("_BaseColor", c); m.SetFloat("_Smoothness", lisse); m.SetFloat("_Metallic", metal);
+        if (emission.HasValue) { m.EnableKeyword("_EMISSION"); m.SetColor("_EmissionColor", emission.Value); m.globalIlluminationFlags = MaterialGlobalIlluminationFlags.None; }
+        m.enableInstancing = true;
+        EditorUtility.SetDirty(m);
+        return m;
+    }
+    public static Material Existant(string nom) => AssetDatabase.LoadAssetAtPath<Material>(Phare + nom + ".mat");
+
+    /// <summary>Crée (ou remplace) l'enfant "nom" de parent avec ce maillage, enregistré comme asset.</summary>
+    public static GameObject Poser(Transform parent, string nom, Mesh mesh, Material[] mats, bool statique, bool ombres = true)
+    {
+        var ancien = parent.Find(nom); if (ancien) Object.DestroyImmediate(ancien.gameObject);
+        string p = $"{Dossier}/{mesh.name}.asset";
+        var dejà = AssetDatabase.LoadAssetAtPath<Mesh>(p);
+        if (dejà != null) AssetDatabase.DeleteAsset(p);   // recréé : CopySerialized ne renvoie pas le maillage à la carte graphique
+        System.IO.Directory.CreateDirectory(Dossier); AssetDatabase.CreateAsset(mesh, p);
+        var go = new GameObject(nom);
+        go.transform.SetParent(parent, false);
+        go.layer = parent.gameObject.layer;
+        go.AddComponent<MeshFilter>().sharedMesh = mesh;
+        var r = go.AddComponent<MeshRenderer>();
+        r.sharedMaterials = mats;
+        r.shadowCastingMode = ombres ? UnityEngine.Rendering.ShadowCastingMode.On : UnityEngine.Rendering.ShadowCastingMode.Off;
+        if (statique) GameObjectUtility.SetStaticEditorFlags(go, StaticEditorFlags.BatchingStatic | StaticEditorFlags.OccluderStatic | StaticEditorFlags.OccludeeStatic | StaticEditorFlags.ReflectionProbeStatic);
+        Undo.RegisterCreatedObjectUndo(go, "Décor détaillé");
+        return go;
+    }
+
+    /// <summary>Désactive un ancien visuel : l'objet entier s'il n'a ni collider ni enfant utile, sinon seulement son rendu.</summary>
+    public static void Desactiver(Transform t)
+    {
+        if (t == null) return;
+        bool garder = t.GetComponent<Collider>() != null || t.childCount > 0;
+        if (garder) { var r = t.GetComponent<MeshRenderer>(); if (r) { Undo.RecordObject(r, "Décor"); r.enabled = false; } }
+        else { Undo.RecordObject(t.gameObject, "Décor"); t.gameObject.SetActive(false); }
+    }
+
+    // ================================================================ PHARE
+    [MenuItem("OceanExplorer/Décor/1 - Phare détaillé")]
+    public static void MenuPhare() { var p = GameObject.Find("Phare"); if (p) Debug.Log("Phare : " + ConstruirePhare(p.transform, new Vector3(7886f, 6730f, -2800f)) + " triangles"); }
+
+    /// <summary>Construit le phare détaillé. vers = point du monde vers lequel la porte est tournée (départ du joueur).</summary>
+    public static int ConstruirePhare(Transform phare, Vector3 vers)
+    {
+        // 0 blanc, 1 rouge, 2 métal sombre, 3 pierre, 4 bois foncé, 5 laiton, 6 fenêtre éclairée
+        var mats = new[]
+        {
+            Existant("PhareBlanc"), Existant("PhareRouge"), Existant("MetalSombre"),
+            Mat("Pierre", new Color(0.62f, 0.6f, 0.56f), 0.12f),
+            Mat("BoisFonce", new Color(0.42f, 0.27f, 0.15f), 0.15f),
+            Mat("Laiton", new Color(0.85f, 0.65f, 0.28f), 0.65f, 0.85f),
+            Mat("FenetreLumiere", new Color(0.95f, 0.72f, 0.36f), 0.85f, 0f, new Color(0.9f, 0.55f, 0.2f)),
+        };
+        var m = new MaillageLowPoly(mats.Length);
+        Vector3 loc = phare.InverseTransformPoint(vers);
+        float porte = Mathf.Atan2(loc.x, loc.z) * Mathf.Rad2Deg;
+        const int SEG = 16; float pas = 360f / SEG, a0 = porte - pas * 0.5f;   // une face pile en face de la porte
+        float R(float y) => Mathf.Lerp(1.85f, 1.42f, (y - 1f) / 9.8f);
+        float Apo(float y) => R(y) * Mathf.Cos(pas * 0.5f * Mathf.Deg2Rad);   // distance au centre d'une face
+        Vector3 Rad(float ang) => new Vector3(Mathf.Sin(ang * Mathf.Deg2Rad), 0, Mathf.Cos(ang * Mathf.Deg2Rad));
+        Quaternion Rot(float ang) => Quaternion.Euler(0, ang, 0);
+
+        // ---- socle de pierre (deux gradins)
+        m.Revolution(3, new[] { V(2.35f, 0.4f), V(2.35f, 0.72f), V(2.2f, 0.78f), V(2.2f, 0.95f), V(2.05f, 1.02f), V(0, 1.02f) }, SEG, a0);
+
+        // ---- tour : 5 bandes blanches et rouges, légèrement conique, moulures aux jonctions
+        float[] lim = { 1f, 3f, 5f, 7f, 9f, 10.8f };
+        for (int b = 0; b < 5; b++)
+            m.Revolution(b % 2 == 0 ? 0 : 1, new[] { V(R(lim[b]), lim[b]), V(R(lim[b + 1]), lim[b + 1]) }, SEG, a0);
+        foreach (float y in new[] { 3f, 5f, 7f, 9f })
+            m.Revolution(0, new[] { V(R(y), y - 0.06f), V(R(y) + 0.05f, y - 0.05f), V(R(y) + 0.05f, y + 0.05f), V(R(y), y + 0.06f) }, SEG, a0);
+
+        // ---- corniche évasée et consoles sous le balcon
+        m.Revolution(0, new[] { V(R(10.8f), 10.8f), V(1.5f, 10.9f), V(1.98f, 11.0f) }, SEG, a0);
+        for (int i = 0; i < SEG; i++)
+        {
+            float ang = porte + pas * i;
+            m.Pave(0, Rad(ang) * 1.72f + Vector3.up * 10.86f, new Vector3(0.14f, 0.26f, 0.42f), Rot(ang));
+        }
+
+        // ---- balcon : plancher, poteaux, deux lisses
+        m.Revolution(2, new[] { V(0, 11.0f), V(2.6f, 11.0f), V(2.66f, 11.1f), V(2.6f, 11.2f), V(0, 11.2f) }, SEG, a0);
+        var haut = new List<Vector3>(); var milieu = new List<Vector3>();
+        for (int i = 0; i < SEG; i++)
+        {
+            float ang = a0 + pas * i; Vector3 d = Rad(ang) * 2.5f;
+            m.Pave(2, d + Vector3.up * 11.66f, new Vector3(0.06f, 0.92f, 0.06f), Rot(ang));
+            haut.Add(d + Vector3.up * 12.12f); milieu.Add(d + Vector3.up * 11.68f);
+        }
+        for (int i = 0; i < SEG; i++)
+        {
+            m.Poutre(2, haut[i], haut[(i + 1) % SEG], 0.09f, 0.06f, Vector3.up);
+            m.Poutre(2, milieu[i], milieu[(i + 1) % SEG], 0.04f, 0.04f, Vector3.up);
+        }
+
+        // ---- porte en planches tournée vers le ponton
+        {
+            Vector3 d = Rad(porte), t = Rad(porte + 90f); Quaternion q = Rot(porte);
+            float ap = Apo(1.05f);   // la tour est conique : on se cale sur le bas, le plus large
+            Vector3 P(float lat, float y, float prof) => d * (ap + prof) + t * lat + Vector3.up * y;
+            m.Pave(4, P(0f, 1.88f, 0.01f), new Vector3(0.82f, 1.7f, 0.03f), q);     // fond derrière les planches
+            m.Pave(3, P(-0.47f, 1.88f, 0.06f), new Vector3(0.14f, 1.76f, 0.2f), q);   // chambranle gauche
+            m.Pave(3, P(0.47f, 1.88f, 0.06f), new Vector3(0.14f, 1.76f, 0.2f), q);    // chambranle droit
+            m.Pave(3, P(0f, 2.82f, 0.07f), new Vector3(1.12f, 0.16f, 0.24f), q);      // linteau
+            m.Pave(3, P(0f, 1.0f, 0.22f), new Vector3(1.2f, 0.1f, 0.5f), q);          // marche
+            for (int k = 0; k < 4; k++)                                                // 4 planches
+                m.Pave(4, P(-0.3f + 0.2f * k, 1.88f, 0.045f), new Vector3(0.185f, 1.68f, 0.05f), q);
+            m.Pave(4, P(0f, 1.38f, 0.085f), new Vector3(0.78f, 0.1f, 0.03f), q);      // traverses
+            m.Pave(4, P(0f, 2.36f, 0.085f), new Vector3(0.78f, 0.1f, 0.03f), q);
+            m.Pave(5, P(0.27f, 1.9f, 0.12f), new Vector3(0.07f, 0.18f, 0.06f), q);    // poignée
+        }
+
+        // ---- fenêtres (cadre de la couleur opposée à la bande)
+        void Fenetre(float y, float ang, int cadre)
+        {
+            Vector3 d = Rad(ang), t = Rad(ang + 90f); Quaternion q = Rot(ang);
+            float ap = Apo(y - 0.4f) + 0.01f;
+            Vector3 P(float lat, float yy, float prof) => d * (ap + prof) + t * lat + Vector3.up * yy;
+            m.Pave(6, P(0, y, 0.0f), new Vector3(0.44f, 0.7f, 0.03f), q);                 // vitre éclairée
+            m.Pave(cadre, P(-0.26f, y, 0.03f), new Vector3(0.08f, 0.86f, 0.08f), q);      // cadre
+            m.Pave(cadre, P(0.26f, y, 0.03f), new Vector3(0.08f, 0.86f, 0.08f), q);
+            m.Pave(cadre, P(0, y + 0.39f, 0.03f), new Vector3(0.6f, 0.08f, 0.08f), q);
+            m.Pave(3, P(0, y - 0.42f, 0.07f), new Vector3(0.66f, 0.07f, 0.2f), q);        // appui en pierre
+            m.Pave(2, P(0, y, 0.03f), new Vector3(0.03f, 0.7f, 0.03f), q);                // croisillon
+            m.Pave(2, P(0, y + 0.08f, 0.03f), new Vector3(0.44f, 0.03f, 0.03f), q);
+        }
+        Fenetre(4.1f, porte, 0);
+        Fenetre(6.1f, porte + 157.5f, 1);
+        Fenetre(6.1f, porte - 90f, 1);
+        Fenetre(8.1f, porte, 0);
+
+        // ---- lanterne : soubassement rouge avec porte de service, parapet, sol intérieur
+        m.Revolution(1, new[] { V(1.6f, 11.2f), V(1.6f, 12.14f), V(1.98f, 12.2f), V(1.98f, 12.72f), V(2.06f, 12.75f), V(2.06f, 12.82f), V(1.86f, 12.82f), V(1.86f, 12.26f), V(0, 12.26f) }, SEG, a0);
+        {
+            float ang = porte + 180f; Vector3 d = Rad(ang); Quaternion q = Rot(ang);
+            float ap = 1.6f * Mathf.Cos(pas * 0.5f * Mathf.Deg2Rad);
+            m.Pave(4, d * (ap + 0.01f) + Vector3.up * 11.62f, new Vector3(0.5f, 0.8f, 0.05f), q);
+            m.Pave(2, d * (ap + 0.03f) + Vector3.up * 12.06f, new Vector3(0.6f, 0.06f, 0.06f), q);
+        }
+        // support en laiton sous la boule (le Socket est à y 13.95, la boule mesure 3,1 m de diamètre)
+        m.Revolution(5, new[] { V(0.55f, 12.26f), V(0.55f, 12.3f), V(0.3f, 12.36f), V(0.42f, 12.44f), V(0, 12.44f) }, 12, 0);
+        // 8 montants fins (lanterne ouverte) et cercle supérieur
+        for (int i = 0; i < 8; i++)
+        {
+            float ang = porte + 22.5f + 45f * i; Vector3 d = Rad(ang) * 2.0f;
+            m.Poutre(2, d + Vector3.up * 12.82f, d + Vector3.up * 15.6f, 0.1f, 0.1f, Vector3.forward);
+        }
+        m.Revolution(2, new[] { V(1.9f, 15.6f), V(2.12f, 15.6f), V(2.12f, 15.74f), V(1.9f, 15.74f), V(1.9f, 15.6f) }, SEG, a0);
+
+        // ---- toit : avant-toit, pente en coupole, nervures, boule d'aération, paratonnerre et girouette
+        m.Revolution(1, new[] { V(1.9f, 15.74f), V(2.45f, 15.74f), V(2.45f, 15.85f), V(1.95f, 16.15f), V(1.25f, 16.58f), V(0.6f, 16.86f), V(0.22f, 16.97f), V(0, 16.99f) }, SEG, a0);
+        for (int i = 0; i < 8; i++)
+        {
+            float ang = porte + 22.5f + 45f * i; Vector3 d = Rad(ang);
+            m.Poutre(2, d * 2.42f + Vector3.up * 15.9f, d * 1.96f + Vector3.up * 16.19f, 0.06f, 0.05f, Vector3.up);
+            m.Poutre(2, d * 1.96f + Vector3.up * 16.19f, d * 1.25f + Vector3.up * 16.62f, 0.06f, 0.05f, Vector3.up);
+            m.Poutre(2, d * 1.25f + Vector3.up * 16.62f, d * 0.6f + Vector3.up * 16.9f, 0.06f, 0.05f, Vector3.up);
+        }
+        var boule = new List<Vector2>();
+        for (int k = 0; k <= 6; k++) { float a = Mathf.PI * k / 6f; boule.Add(V(Mathf.Sin(a) * 0.24f, 17.2f - Mathf.Cos(a) * 0.24f)); }
+        m.Cylindre(2, Vector3.up * 16.95f, Vector3.up * 17.0f, 0.12f, 8);
+        m.Revolution(2, boule, 10, 0);
+        m.Cylindre(2, Vector3.up * 17.4f, Vector3.up * 18.15f, 0.035f, 6, 0.01f);
+        m.Pave(2, Vector3.up * 17.78f, new Vector3(0.62f, 0.03f, 0.03f));
+        m.Pave(2, Vector3.up * 17.78f, new Vector3(0.03f, 0.03f, 0.62f));
+        m.Pave(1, Vector3.up * 17.95f + Rad(porte + 40f) * 0.12f, new Vector3(0.03f, 0.14f, 0.42f), Rot(porte + 40f));   // girouette
+
+        var mesh = m.Construire("PhareDetaille");
+        int tris = m.Triangles;
+        Poser(phare, "Phare détaillé", mesh, mats, true);
+
+        // anciens visuels désactivés (colliders et scripts gardés)
+        foreach (var n in new[] { "Tour/Bande 1", "Tour/Bande 2", "Tour/Bande 3", "Tour/Bande 4", "Tour/Bande 5", "Tour/Galerie",
+                                  "Lanterne/Toit", "Lanterne/Pointe", "Lanterne/Montant 1", "Lanterne/Montant 2", "Lanterne/Montant 3", "Lanterne/Montant 4" })
+            Desactiver(phare.Find(n));
+        EditorSceneManager.MarkSceneDirty(phare.gameObject.scene);
+        return tris;
+    }
+
+    // ================================================================ PONTON
+    [MenuItem("OceanExplorer/Décor/2 - Ponton détaillé")]
+    public static void MenuPonton() { var p = GameObject.Find("Ponton"); if (p) Debug.Log("Ponton : " + ConstruirePonton(p.transform) + " triangles"); }
+
+    /// <summary>
+    /// Ponton : vraies planches séparées (clouées), longerons, traverses, poteaux en bois avec cordes,
+    /// main courante en corde du côté opposé à la boule, anneau d'amarrage, taquet, échelle.
+    /// Repère local du ponton : plancher de x -1 à 1, z -3,5 à 3,5, dessus à y 0,30 (le joueur marche dessus).
+    /// </summary>
+    public static int ConstruirePonton(Transform ponton)
+    {
+        // 0 bois, 1 bois des planches (clair), 2 bois grisé, 3 bois foncé, 4 métal sombre, 5 corde
+        var mats = new[]
+        {
+            Existant("Bois"),
+            Mat("BoisPlanche", new Color(0.56f, 0.4f, 0.25f), 0.14f),
+            Mat("BoisGrise", new Color(0.5f, 0.44f, 0.37f), 0.1f),
+            Mat("BoisFonce", new Color(0.42f, 0.27f, 0.15f), 0.15f),
+            Existant("MetalSombre"),
+            Mat("Corde", new Color(0.76f, 0.64f, 0.44f), 0.08f),
+        };
+        var m = new MaillageLowPoly(mats.Length);
+        var rnd = new System.Random(42);
+        float R(float a, float b) => a + (b - a) * (float)rnd.NextDouble();
+        const float dessus = 0.30f, ep = 0.06f;
+
+        // ---- planches : 26 planches de 24 cm, joints de 2,5 cm, légères irrégularités
+        int nb = 26; float pasZ = 7.0f / nb;
+        for (int i = 0; i < nb; i++)
+        {
+            float z = -3.5f + pasZ * (i + 0.5f);
+            float l = 2.06f + R(-0.04f, 0.04f), dx = R(-0.025f, 0.025f), h = R(-0.006f, 0.004f);
+            int mat = i % 5 == 3 ? 2 : (i % 3 == 1 ? 0 : 1);
+            var q = Quaternion.Euler(R(-0.6f, 0.6f), R(-1.2f, 1.2f), R(-0.5f, 0.5f));
+            m.Pave(mat, new Vector3(dx, dessus - ep * 0.5f + h, z), new Vector3(l, ep, pasZ - 0.025f), q);
+            foreach (float x in new[] { -0.85f, 0.85f })                                   // 2 clous sur chaque longeron
+                foreach (float dz in new[] { -0.06f, 0.06f })
+                    m.Pave(4, new Vector3(x + dx * 0.5f, dessus + h + 0.002f, z + dz), new Vector3(0.022f, 0.008f, 0.022f));
+        }
+        // ---- longerons et traverses sous le plancher
+        foreach (float x in new[] { -0.85f, 0.85f })
+            m.Pave(3, new Vector3(x, dessus - ep - 0.08f, 0), new Vector3(0.12f, 0.16f, 7.0f));
+        foreach (float z in new[] { -3f, -1f, 1f, 3f })
+            m.Pave(3, new Vector3(0, dessus - ep - 0.22f, z), new Vector3(2.0f, 0.12f, 0.12f));
+
+        // ---- poteaux : aux mêmes z que les anciens pieux, au bord du plancher, dépassant de 65 cm
+        var hautsGauche = new List<Vector3>();
+        foreach (float x in new[] { -1.07f, 1.07f })
+            foreach (float z in new[] { -3f, -1f, 1f, 3f })
+            {
+                float rr = 0.1f;
+                var b = new Vector3(x, -2.25f, z); var t = new Vector3(x, 0.92f, z);
+                m.Cylindre(0, b, t, rr, 8);
+                m.Revolution(3, new[] { V(rr, 0.92f), V(rr * 0.55f, 1.0f), V(0, 1.02f) }, 8, 0, new Vector3(x, 0, z));   // tête biseautée
+                m.Pave(4, new Vector3(x * 0.96f, dessus - 0.12f, z), new Vector3(0.05f, 0.05f, 0.05f));                // boulon
+                for (int k = 0; k < 3; k++)                                                                           // tours de corde
+                    m.Anneau(5, new Vector3(x, 0.72f + k * 0.045f, z), rr + 0.018f, 0.02f, 10, 5);
+                if (x < 0) hautsGauche.Add(new Vector3(x, 0.8f, z));
+                // algues / usure au niveau de l'eau
+                m.Cylindre(2, new Vector3(x, -0.55f, z), new Vector3(x, -0.25f, z), rr + 0.012f, 8);
+            }
+        // ---- main courante en corde (côté -x), qui pend entre les poteaux
+        for (int i = 0; i + 1 < hautsGauche.Count; i++)
+        {
+            var pts = new List<Vector3>();
+            for (int k = 0; k <= 10; k++)
+            {
+                float u = k / 10f;
+                pts.Add(Vector3.Lerp(hautsGauche[i], hautsGauche[i + 1], u) + Vector3.down * (0.14f * 4f * u * (1 - u)) + Vector3.right * 0.11f);
+            }
+            m.Tube(5, pts, 0.024f, 6);
+        }
+        // ---- anneau d'amarrage côté boule et taquet avec corde enroulée
+        m.Anneau(4, new Vector3(1.19f, 0.55f, 1f), 0.09f, 0.014f, 12, 5, Quaternion.Euler(0, 0, 90));
+        m.Pave(4, new Vector3(1.16f, 0.62f, 1f), new Vector3(0.04f, 0.06f, 0.06f));
+        m.Pave(4, new Vector3(0.7f, dessus + 0.02f, 2.6f), new Vector3(0.08f, 0.04f, 0.3f));      // taquet
+        m.Pave(4, new Vector3(0.7f, dessus + 0.06f, 2.6f), new Vector3(0.06f, 0.04f, 0.42f));
+        for (int k = 0; k < 4; k++)                                                                 // rouleau de corde
+            m.Anneau(5, new Vector3(0.62f, dessus + 0.025f + k * 0.04f, 2.15f), 0.2f - k * 0.025f, 0.022f, 14, 5);
+        // ---- échelle au bout du ponton, qui descend dans l'eau
+        foreach (float x in new[] { -0.28f, 0.28f })
+            m.Poutre(4, new Vector3(x, dessus + 0.35f, 3.56f), new Vector3(x, -1.2f, 3.62f), 0.05f, 0.05f, Vector3.forward);
+        for (int k = 0; k < 5; k++)
+        {
+            float y = dessus - 0.15f - k * 0.3f;
+            m.Cylindre(4, new Vector3(-0.28f, y, 3.58f + k * 0.008f), new Vector3(0.28f, y, 3.58f + k * 0.008f), 0.02f, 6);
+        }
+
+        var mesh = m.Construire("PontonDetaille");
+        int tris = m.Triangles;
+        Poser(ponton, "Ponton détaillé", mesh, mats, true);
+        Desactiver(ponton.Find("Plancher"));
+        foreach (Transform c in ponton) if (c.name == "Pieu") Desactiver(c);
+        EditorSceneManager.MarkSceneDirty(ponton.gameObject.scene);
+        return tris;
+    }
+}
