@@ -7,6 +7,9 @@ public class GrabLogger : MonoBehaviour
 {
     private XRGrabInteractable grab;
 
+    /// <summary>Announced when this trash is grabbed (by a hand or by a socket). Used by PollutionAudio.</summary>
+    public static event System.Action<GrabLogger, SelectEnterEventArgs> Grabbed;
+
     private void Awake() => grab = GetComponent<XRGrabInteractable>();
 
     private void OnEnable()
@@ -22,7 +25,10 @@ public class GrabLogger : MonoBehaviour
     }
 
     private void OnGrab(SelectEnterEventArgs args)
-        => Debug.Log($"{name} sélectionné par {args.interactorObject.transform.name}");
+    {
+        Debug.Log($"{name} sélectionné par {args.interactorObject.transform.name}");
+        Grabbed?.Invoke(this, args);
+    }
 
     private void OnRelease(SelectExitEventArgs args)
         => Debug.Log($"{name} : fin de sélection");
