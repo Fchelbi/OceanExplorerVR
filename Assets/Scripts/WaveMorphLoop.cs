@@ -20,7 +20,12 @@ public class WaveMorphLoop : MonoBehaviour
     [Tooltip("Décalage de départ en secondes (pour désynchroniser deux vagues).")]
     public float timeOffset = 0f;
 
+    [Tooltip("Mouvement lissé : interpolation courbe (Catmull-Rom) entre les images et demi-tour en douceur " +
+             "en mode aller-retour. Évite les saccades quand framesPerSecond est bas. Désactivé = comportement d'origine.")]
+    public bool smoothInterpolation = false;
+
     SkinnedMeshRenderer[] renderers;
+    float[] weights;
 
     void Awake()
     {
@@ -38,6 +43,12 @@ public class WaveMorphLoop : MonoBehaviour
             if (mesh == null) continue;
             int count = mesh.blendShapeCount;
             if (count == 0) continue;
+
+            if (smoothInterpolation && count > 1)
+            {
+                ApplySmooth(r, mesh, count, t);
+                continue;
+            }
 
             float pos;
             if (count == 1) pos = 0f;
@@ -58,4 +69,40 @@ public class WaveMorphLoop : MonoBehaviour
             }
         }
     }
+
+    // Interpolation Catmull-Rom sur 4 images voisines (vitesse continue d'une image à l'autre).
+    // En aller-retour, la position suit un cosinus : ralentit en douceur avant chaque demi-tour.
+    void ApplySmooth(SkinnedMeshRenderer r, Mesh mesh, int count, float t)
+    {
+        float pos;
+        if (pingPong)
+        {
+            float span = count - 1;
+            pos = span * 0.5f * (1f - Mathf.Cos(Mathf.PI * t / span));
+        }
+        else pos = Mathf.Repeat(t, count);
+
+        int i1 = Mathf.FloorToInt(pos);
+        float f = pos - i1;
+        float f2 = f * f, f3 = f2 * f;
+        float w0 = -0.5f * f3 + f2 - 0.5f * f;
+        float w1 = 1.5f * f3 - 2.5f * f2 + 1f;
+        float w2 = -1.5f * f3 + 2f * f2 + 0.5f * f;
+        float w3 = 0.5f * f3 - 0.5f * f2;
+
+        if (weights == null || weights.Length < count) weights = new float[count];
+        System.Array.Clear(weights, 0, count);
+        weights[Index(i1 - 1, count)] += w0;
+        weights[Index(i1, count)] += w1;
+        weights[Index(i1 + 1, count)] += w2;
+        weights[Index(i1 + 2, count)] += w3;
+
+        for (int s = 0; s < count; s++)
+        {
+            float max = mesh.GetBlendShapeFrameWeight(s, mesh.GetBlendShapeFrameCount(s) - 1);
+            r.SetBlendShapeWeight(s, weights[s] * max * amplitude);
+        }
+    }
+
+    int Index(int i, int count) => pingPong ? Mathf.Clamp(i, 0, count - 1) : ((i % count) + count) % count;
 }
