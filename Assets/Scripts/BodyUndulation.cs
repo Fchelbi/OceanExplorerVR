@@ -1,4 +1,4 @@
-﻿using System.Collections.Generic;
+using System.Collections.Generic;
 using UnityEngine;
 
 /// <summary>
@@ -39,26 +39,14 @@ public class BodyUndulation : MonoBehaviour
         public float[] u;             // 0 at head, 1 at tail
         public Vector3[] work;
         public Matrix4x4 rootToPart;
-        // Pré-calculé une fois (optimisation) : sommets d'origine et onde décomposée,
-        // sin(k·u − φ) = sin(k·u)·cos φ − cos(k·u)·sin φ : plus aucun sinus par sommet et par image.
-        public Vector3[] basePart;
-        public float[] wSin, wCos;
-        public Bounds bornes;
     }
-
-    [Tooltip("Au-delà de cette distance (m) de la caméra, l'ondulation est mise à jour une image sur 2 ; au-delà du double, une sur 4.")]
-    public float distanceDetail = 1500f;
-    int decalage;
-    static Transform cameraCache;
-    static int compteur;
 
     readonly List<Part> parts = new List<Part>();
     float bodyLength;
 
     void OnEnable()
     {
-        // Préparé une seule fois : une pause (AnimauxSelonZone) ne recopie pas les maillages à la reprise.
-        if (!Application.isPlaying || parts.Count > 0)
+        if (!Application.isPlaying)
             return;
 
         Vector3 head = headAxis.normalized;
@@ -101,23 +89,10 @@ public class BodyUndulation : MonoBehaviour
             for (int i = 0; i < p.rootSpace.Length; i++)
                 p.u[i] = (maxA - Vector3.Dot(p.rootSpace[i], head)) / bodyLength;
             p.filter.sharedMesh = p.runtime;
-            int n = p.rootSpace.Length;
-            p.basePart = p.original.vertices;
-            p.wSin = new float[n]; p.wCos = new float[n];
-            for (int i = 0; i < n; i++)
-            {
-                float u = p.u[i];
-                float w = Mathf.Lerp(headWeight, 1f, u * u);
-                float a = 2f * Mathf.PI * wavesAlongBody * u;
-                p.wSin[i] = w * Mathf.Sin(a); p.wCos[i] = w * Mathf.Cos(a);
-            }
-            p.bornes = p.original.bounds;
         }
-        decalage = (compteur++) % 4;
     }
 
-    // En pause, le poisson garde sa dernière pose ; les maillages d'origine sont remis à la destruction.
-    void OnDestroy()
+    void OnDisable()
     {
         foreach (var p in parts)
         {
@@ -134,32 +109,21 @@ public class BodyUndulation : MonoBehaviour
         if (parts.Count == 0)
             return;
 
-        // Les poissons lointains ondulent moins souvent : à cette distance la différence ne se voit pas.
-        if (cameraCache == null && Camera.main != null) cameraCache = Camera.main.transform;
-        if (cameraCache != null)
-        {
-            float d2 = (transform.position - cameraCache.position).sqrMagnitude, dd = distanceDetail * distanceDetail;
-            int pas = d2 < dd ? 1 : (d2 < 4f * dd ? 2 : 4);
-            if (pas > 1 && (Time.frameCount + decalage) % pas != 0) return;
-        }
-
         Vector3 side = sideAxis.normalized * (amplitude * bodyLength);
-        float phase = 2f * Mathf.PI * (Time.time + timeOffset) * frequency;
-        float cp = Mathf.Cos(phase), sp = Mathf.Sin(phase);
+        float phase = (Time.time + timeOffset) * frequency;
 
         foreach (var p in parts)
         {
             Vector3 sidePart = p.rootToPart.MultiplyVector(side);
-            var b = p.basePart; var ws = p.wSin; var wc = p.wCos; var work = p.work;
-            for (int i = 0; i < work.Length; i++)
+            for (int i = 0; i < p.work.Length; i++)
             {
-                float k = ws[i] * cp - wc[i] * sp;
-                work[i] = new Vector3(b[i].x + sidePart.x * k, b[i].y + sidePart.y * k, b[i].z + sidePart.z * k);
+                float u = p.u[i];
+                float weight = Mathf.Lerp(headWeight, 1f, u * u);
+                float wave = Mathf.Sin(2f * Mathf.PI * (wavesAlongBody * u - phase));
+                p.work[i] = p.rootToPart.MultiplyPoint3x4(p.rootSpace[i]) + sidePart * (weight * wave);
             }
-            p.runtime.SetVertices(work);
-            // bornes fixes élargies de l'amplitude (au lieu d'un recalcul complet à chaque image)
-            var bo = p.bornes; bo.Expand(new Vector3(Mathf.Abs(sidePart.x), Mathf.Abs(sidePart.y), Mathf.Abs(sidePart.z)) * 2f);
-            p.runtime.bounds = bo;
+            p.runtime.vertices = p.work;
+            p.runtime.RecalculateBounds();
         }
     }
 }

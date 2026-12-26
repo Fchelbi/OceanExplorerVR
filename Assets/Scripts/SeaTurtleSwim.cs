@@ -294,16 +294,12 @@ public class SeaTurtleSwim : MonoBehaviour
         skinnedObjects.Add(body.gameObject);
         foreach (var b in flipperBones) skinnedObjects.Add(b.gameObject);
 
-        // Niveaux de détail (LODGroup) : chaque niveau reçoit sa version animée, et le LODGroup est
-        // redirigé vers ces versions animées (sinon les 3 niveaux s'afficheraient en même temps).
-        var animes = new Dictionary<Renderer, Renderer>();
         for (int p = 0; p < parts.Count; p++)
         {
             var mf = parts[p];
             var mr = mf.GetComponent<MeshRenderer>();
             var go = new GameObject(mf.name + "_Skinned");
-            bool dansLod = mf.GetComponentInParent<LODGroup>() != null;
-            go.transform.SetParent(dansLod ? mf.transform.parent : transform, false);
+            go.transform.SetParent(transform, false);
             go.layer = mf.gameObject.layer;
             var smr = go.AddComponent<SkinnedMeshRenderer>();
             smr.sharedMesh = rig.skinned[mf.sharedMesh];
@@ -318,20 +314,6 @@ public class SeaTurtleSwim : MonoBehaviour
             mr.enabled = false;
             hiddenRenderers.Add(mr);
             skinnedObjects.Add(go);
-            animes[mr] = smr;
-        }
-        foreach (var lg in GetComponentsInChildren<LODGroup>())
-        {
-            var lods = lg.GetLODs();
-            for (int l = 0; l < lods.Length; l++)
-            {
-                var rs = lods[l].renderers;
-                for (int k = 0; k < rs.Length; k++)
-                    if (rs[k] != null && animes.TryGetValue(rs[k], out var a)) rs[k] = a;
-                lods[l].renderers = rs;
-            }
-            lg.SetLODs(lods);
-            lg.RecalculateBounds();
         }
     }
 
