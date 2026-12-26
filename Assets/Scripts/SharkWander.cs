@@ -44,6 +44,31 @@ public class SharkWander : MonoBehaviour
     void OnEnable() => All.Add(this);
     void OnDisable() => All.Remove(this);
 
+    // Grille de voisinage, reconstruite une fois par image : chaque nageur ne regarde que les cases
+    // voisines au lieu de tous les autres (400 nageurs : 160 000 tests par image -> quelques milliers).
+    static readonly Dictionary<Vector3Int, List<SharkWander>> Grid = new Dictionary<Vector3Int, List<SharkWander>>();
+    static readonly Stack<List<SharkWander>> FreeLists = new Stack<List<SharkWander>>();
+    static int gridFrame = -1;
+    static float gridCell = 800f;
+
+    static Vector3Int Cell(Vector3 p) => new Vector3Int(Mathf.FloorToInt(p.x / gridCell), Mathf.FloorToInt(p.y / gridCell), Mathf.FloorToInt(p.z / gridCell));
+
+    static void RebuildGrid()
+    {
+        gridFrame = Time.frameCount;
+        foreach (var l in Grid.Values) { l.Clear(); FreeLists.Push(l); }
+        Grid.Clear();
+        float cell = 1f;
+        foreach (var s in All) cell = Mathf.Max(cell, s.personalSpace);
+        gridCell = cell;
+        foreach (var s in All)
+        {
+            var c = Cell(s.transform.position);
+            if (!Grid.TryGetValue(c, out var list)) { list = FreeLists.Count > 0 ? FreeLists.Pop() : new List<SharkWander>(); Grid[c] = list; }
+            list.Add(s);
+        }
+    }
+
     void Start()
     {
         rng = seed != 0 ? new System.Random(seed) : new System.Random(GetHashCode() ^ System.Environment.TickCount);
@@ -98,13 +123,25 @@ public class SharkWander : MonoBehaviour
 
         Vector3 desired = (target - pos).normalized;
         Vector3 push = Vector3.zero;
-        foreach (var other in All)
+        if (gridFrame != Time.frameCount) RebuildGrid();
+        var cc = Cell(pos);
+        float ps2 = personalSpace * personalSpace;
+        for (int x = -1; x <= 1; x++)
+        for (int y = -1; y <= 1; y++)
+        for (int z = -1; z <= 1; z++)
         {
-            if (other == this) continue;
-            Vector3 d = pos - other.transform.position;
-            float dist = d.magnitude;
-            if (dist > 1e-3f && dist < personalSpace)
-                push += d / dist * (1f - dist / personalSpace);
+            if (!Grid.TryGetValue(new Vector3Int(cc.x + x, cc.y + y, cc.z + z), out var list)) continue;
+            foreach (var other in list)
+            {
+                if (other == this || other == null) continue;
+                Vector3 d = pos - other.transform.position;
+                float d2 = d.sqrMagnitude;
+                if (d2 > 1e-6f && d2 < ps2)
+                {
+                    float dist = Mathf.Sqrt(d2);
+                    push += d / dist * (1f - dist / personalSpace);
+                }
+            }
         }
         desired += push * 2f;
 

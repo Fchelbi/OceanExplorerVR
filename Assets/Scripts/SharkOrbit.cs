@@ -43,12 +43,14 @@ public class SharkOrbit : MonoBehaviour
     public Vector3 modelRotationOffset = Vector3.zero;
 
     float angle;
+    bool angleInit;
 
     float Direction => angularSpeed < 0f ? -1f : 1f;
 
     void OnEnable()
     {
-        angle = phase;
+        // Après une pause, le requin reprend là où il était (pas de retour au point de départ).
+        if (!angleInit) { angle = phase; angleInit = true; }
         Apply();
     }
 
