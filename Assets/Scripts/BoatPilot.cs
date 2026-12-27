@@ -20,6 +20,20 @@ public class BoatPilot : MonoBehaviour
     public Vector2 seaCentre = new Vector2(-56f, -72f);
     public float seaRadius = 8600f;
     public float waveHeight = 8f;
+    public float floatHeight = 90f;   // 3olou el flouka fou9 el mouj
+
+    SkinnedMeshRenderer[] waves;
+    WaterSurfaceSampler water;
+    Vector3 waterPoint;
+    float height;
+
+    [Header("Collision")]
+    public float boatRadius = 250f;
+
+    public bool CanBoard => !Aboard && dive != null && dive.EnSurface &&
+                            Vector3.Distance(player.position, transform.position) <= boardDistance;
+
+    Transform obstacles;
 
     public float Speed { get; private set; }
     public bool Aboard { get; private set; }
@@ -57,7 +71,14 @@ public class BoatPilot : MonoBehaviour
     void Start()
     {
         position = transform.position;
+        GameObject group = GameObject.Find("Obstacles");
+        if (group) obstacles = group.transform;
         yaw = transform.eulerAngles.y;
+        height = position.y;
+        var list = new System.Collections.Generic.List<SkinnedMeshRenderer>();
+        foreach (var wave in FindObjectsByType<WaveMorphLoop>(FindObjectsInactive.Exclude))
+            list.AddRange(wave.GetComponentsInChildren<SkinnedMeshRenderer>());
+        waves = list.ToArray();
 
         dive = FindAnyObjectByType<PlongeeSurface>();
         if (dive == null) { Debug.LogError("BoatPilot: XR Origin ma l9itouch"); enabled = false; return; }
@@ -93,7 +114,10 @@ public class BoatPilot : MonoBehaviour
             Speed = 0f;
         }
 
-        transform.position = position + Vector3.up * (Mathf.Sin(Time.time * 1.2f) * waveHeight);
+        AvoidObstacles();
+
+        height = Mathf.Lerp(height, TargetHeight(), 3f * Time.deltaTime);
+        transform.position = new Vector3(position.x, height + Mathf.Sin(Time.time * 1.2f) * waveHeight, position.z);
         transform.rotation = Quaternion.Euler(0f, yaw, 0f);
 
         if (!Aboard) return;
@@ -101,11 +125,49 @@ public class BoatPilot : MonoBehaviour
         player.position = transform.position + Vector3.up * seatHeight + heading * seatForward;
     }
 
+    // netba3ou 3olou el mouj elli ta7t el flouka
+    float TargetHeight()
+    {
+        if (water == null || Vector3.Distance(waterPoint, position) > 200f)
+        {
+            waterPoint = position;
+            water = new WaterSurfaceSampler(waves, position);
+        }
+        return water.IsValid ? water.SampleHeight() + floatHeight : position.y;
+    }
+
+    // kol child fi "Obstacles" = dayra mamnou3a, el kobr mte3ha = Scale X
+    void AvoidObstacles()
+    {
+        if (!obstacles) return;
+        foreach (Transform obstacle in obstacles)
+        {
+            Vector2 centre = new Vector2(obstacle.position.x, obstacle.position.z);
+            Vector2 away = new Vector2(position.x, position.z) - centre;
+            float limit = obstacle.lossyScale.x + boatRadius;
+            if (away.magnitude >= limit) continue;
+
+            Vector2 edge = centre + away.normalized * limit;
+            position.x = edge.x;
+            position.z = edge.y;
+        }
+    }
+
+    // dwayer homr fel Scene bech tchouf el obstacles
+    void OnDrawGizmos()
+    {
+        GameObject group = GameObject.Find("Obstacles");
+        if (!group) return;
+        Gizmos.color = Color.red;
+        foreach (Transform obstacle in group.transform)
+            Gizmos.DrawWireSphere(obstacle.position, obstacle.lossyScale.x);
+    }
+
     void Toggle()
     {
         if (!Aboard)
         {
-            if (!dive.EnSurface || Vector3.Distance(player.position, transform.position) > boardDistance) return;
+            if (!CanBoard) return;
             pontoonPosition = player.position;
             pontoonRotation = player.rotation;
             SetControls(false);

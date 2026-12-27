@@ -15,6 +15,7 @@ public class BoatMission : MonoBehaviour
     public float reachDistance = 600f;
 
     [Header("Sons (ikhtiyari)")]
+    public AudioClip boardSound;   // "Appuyez sur B pour monter à bord"
     public AudioClip startSound;
     public AudioClip buoySound;
     public AudioClip endSound;
@@ -25,13 +26,14 @@ public class BoatMission : MonoBehaviour
     TextMeshPro text;
     AudioSource audioSource;
     int current;
-    bool started;
+    bool started, invited;
 
     void Start()
     {
         pilot = GetComponent<BoatPilot>();
         audioSource = gameObject.AddComponent<AudioSource>();
         audioSource.ignoreListenerVolume = true;   // el sout mte3ek ma yitwattach
+        boardSound = Boost(boardSound);
         startSound = Boost(startSound);
         buoySound = Boost(buoySound);
         endSound = Boost(endSound);
@@ -81,7 +83,16 @@ public class BoatMission : MonoBehaviour
         // wa9t el voix, el ba7r wel moteur yitwattaw
         AudioListener.volume = audioSource.isPlaying ? duckVolume : 1f;
 
-        text.enabled = pilot.Aboard;
+        // ktiba w voix ki el joueur 9rib w ychouf fel flouka
+        Transform head = Camera.main.transform;
+        bool invite = pilot.CanBoard && Vector3.Angle(head.forward, transform.position - head.position) < 40f;
+
+        text.enabled = pilot.Aboard || invite;
+        if (invite)
+        {
+            text.text = "Appuyez sur B (ou Entrée)\npour monter à bord";
+            if (!invited) { invited = true; Play(boardSound); }
+        }
         if (!pilot.Aboard) return;
 
         if (!started) { started = true; Play(startSound); }
