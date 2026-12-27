@@ -22,6 +22,12 @@ public class BoatPilot : MonoBehaviour
     public float waveHeight = 8f;
     public float floatHeight = 90f;   // 3olou el flouka fou9 el mouj
 
+    [Header("El ard (jazira, skhour, ponton)")]
+    public float bowLength = 450f;    // 9addech 9odem el flouka nthabtou
+    public float hullWidth = 180f;    // nos 3ordh el flouka
+
+    readonly System.Collections.Generic.HashSet<Collider> land = new System.Collections.Generic.HashSet<Collider>();
+    float startHeight;
     SkinnedMeshRenderer[] waves;
     WaterSurfaceSampler water;
     Vector3 waterPoint;
@@ -74,10 +80,11 @@ public class BoatPilot : MonoBehaviour
         GameObject group = GameObject.Find("Obstacles");
         if (group) obstacles = group.transform;
         yaw = transform.eulerAngles.y;
-        height = position.y;
+        height = startHeight = position.y;
         var list = new System.Collections.Generic.List<SkinnedMeshRenderer>();
         foreach (var wave in FindObjectsByType<WaveMorphLoop>(FindObjectsInactive.Exclude))
-            list.AddRange(wave.GetComponentsInChildren<SkinnedMeshRenderer>());
+            foreach (var surface in wave.GetComponentsInChildren<SkinnedMeshRenderer>())
+                if (!IsNamed(surface.transform, "Globe")) list.Add(surface);
         waves = list.ToArray();
 
         dive = FindAnyObjectByType<PlongeeSurface>();
@@ -87,6 +94,7 @@ public class BoatPilot : MonoBehaviour
         body = player.GetComponent<CharacterController>();
         Transform child = player.Find("Locomotion");
         if (child) locomotion = child.gameObject;
+        BuildLand();
     }
 
     void LateUpdate()
@@ -99,11 +107,16 @@ public class BoatPilot : MonoBehaviour
         Speed = Mathf.MoveTowards(Speed, pushing ? gas * maxSpeed : 0f,
                                   (pushing ? acceleration : waterDrag) * Time.deltaTime);
 
-        // el flouka ma tdourch ken hiya temchi
-        float turn = wheel * turnSpeed * (Speed / maxSpeed) * Time.deltaTime;
+        // ddour zeda wa9t elli wa9fa, bech ma tewa7alch
+        float power = Mathf.Max(Mathf.Abs(Speed) / maxSpeed, 0.35f) * (Speed < -1f ? -1f : 1f);
+        float turn = wheel * turnSpeed * power * Time.deltaTime;
         yaw += turn;
         Vector3 heading = Quaternion.Euler(0f, yaw + bowAngle, 0f) * Vector3.forward;
-        position += heading * Speed * Time.deltaTime;
+        Vector3 next = position + heading * Speed * Time.deltaTime;
+        if (Mathf.Abs(Speed) > 1f && Blocked(next, heading * Mathf.Sign(Speed)))
+            Speed = 0f;
+        else
+            position = next;
 
         Vector2 fromCentre = new Vector2(position.x, position.z) - seaCentre;
         if (fromCentre.magnitude > seaRadius)
@@ -133,7 +146,70 @@ public class BoatPilot : MonoBehaviour
             waterPoint = position;
             water = new WaterSurfaceSampler(waves, position);
         }
-        return water.IsValid ? water.SampleHeight() + floatHeight : position.y;
+        if (!water.IsValid) return startHeight;
+        // ma n5allihech titla3 fel hwa
+        return Mathf.Clamp(water.SampleHeight() + floatHeight, startHeight - 100f, startHeight + 500f);
+    }
+
+    // collider 3al 7ajet elli fou9 el ma, mcha3el ken wa9t el joueur 3al flouka
+    void BuildLand()
+    {
+        foreach (var mesh in FindObjectsByType<MeshFilter>(FindObjectsInactive.Exclude))
+        {
+            var shown = mesh.GetComponent<MeshRenderer>();
+            Transform t = mesh.transform;
+            if (!shown || !shown.enabled || !mesh.sharedMesh) continue;
+            if (t.IsChildOf(transform) || t.IsChildOf(player)) continue;
+            if (IsNamed(t, "Bouee") || IsNamed(t, "Globe")) continue;
+            Bounds b = shown.bounds;
+            if (b.max.y < startHeight - 20f || b.min.y > startHeight + 900f) continue;
+
+            var shape = mesh.gameObject.AddComponent<MeshCollider>();
+            shape.sharedMesh = mesh.sharedMesh;
+            shape.enabled = false;
+            land.Add(shape);
+        }
+
+        // jazayer "skinned" (b animation)
+        foreach (var skin in FindObjectsByType<SkinnedMeshRenderer>(FindObjectsInactive.Exclude))
+        {
+            if (!IsNamed(skin.transform, "island") || skin.GetComponentInParent<WaveMorphLoop>()) continue;
+            var baked = new Mesh();
+            skin.BakeMesh(baked, true);
+            var holder = new GameObject("Ard " + skin.name);
+            holder.transform.SetParent(skin.transform, false);
+            var shape = holder.AddComponent<MeshCollider>();
+            shape.sharedMesh = baked;
+            shape.enabled = false;
+            land.Add(shape);
+        }
+    }
+
+    // nthabtou fel wost, 3al ymin w 3al ysar
+    bool Blocked(Vector3 centre, Vector3 direction)
+    {
+        Vector3 front = centre + direction * bowLength;
+        Vector3 side = Vector3.Cross(Vector3.up, direction) * hullWidth;
+        return IsLand(front) || IsLand(front + side) || IsLand(front - side);
+    }
+
+    bool IsLand(Vector3 point)
+    {
+        var from = new Vector3(point.x, startHeight + 900f, point.z);
+        foreach (var hit in Physics.RaycastAll(from, Vector3.down, 920f))
+            if (land.Contains(hit.collider))
+            {
+                Debug.Log("Ard: " + hit.collider.name);
+                return true;
+            }
+        return false;
+    }
+
+    static bool IsNamed(Transform t, string word)
+    {
+        for (; t != null; t = t.parent)
+            if (t.name.Contains(word)) return true;
+        return false;
     }
 
     // kol child fi "Obstacles" = dayra mamnou3a, el kobr mte3ha = Scale X
@@ -187,6 +263,7 @@ public class BoatPilot : MonoBehaviour
     // wa9t el joueur 3al flouka: la 3oum, la machi, la ghots
     void SetControls(bool on)
     {
+        foreach (var shape in land) if (shape) shape.enabled = !on;
         dive.enabled = on;
         if (swim) swim.enabled = on;
         if (body) body.enabled = on;

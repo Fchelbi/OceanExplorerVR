@@ -1683,19 +1683,19 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: -8679921383154817045, guid: 56c7907e1e3f6da438ab832a4bdb49ad, type: 3}
       propertyPath: m_LocalPosition.x
-      value: 7690
+      value: 7000
       objectReference: {fileID: 0}
     - target: {fileID: -8679921383154817045, guid: 56c7907e1e3f6da438ab832a4bdb49ad, type: 3}
       propertyPath: m_LocalPosition.y
-      value: 6100
+      value: 6060
       objectReference: {fileID: 0}
     - target: {fileID: -8679921383154817045, guid: 56c7907e1e3f6da438ab832a4bdb49ad, type: 3}
       propertyPath: m_LocalPosition.z
-      value: -1530
+      value: -4500
       objectReference: {fileID: 0}
     - target: {fileID: -8679921383154817045, guid: 56c7907e1e3f6da438ab832a4bdb49ad, type: 3}
       propertyPath: m_LocalRotation.w
-      value: 1
+      value: -0.9636304
       objectReference: {fileID: 0}
     - target: {fileID: -8679921383154817045, guid: 56c7907e1e3f6da438ab832a4bdb49ad, type: 3}
       propertyPath: m_LocalRotation.x
@@ -1703,11 +1703,11 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: -8679921383154817045, guid: 56c7907e1e3f6da438ab832a4bdb49ad, type: 3}
       propertyPath: m_LocalRotation.y
-      value: 0
+      value: 0.26723856
       objectReference: {fileID: 0}
     - target: {fileID: -8679921383154817045, guid: 56c7907e1e3f6da438ab832a4bdb49ad, type: 3}
       propertyPath: m_LocalRotation.z
-      value: 0
+      value: -0
       objectReference: {fileID: 0}
     - target: {fileID: -8679921383154817045, guid: 56c7907e1e3f6da438ab832a4bdb49ad, type: 3}
       propertyPath: m_LocalEulerAnglesHint.x
@@ -1715,7 +1715,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: -8679921383154817045, guid: 56c7907e1e3f6da438ab832a4bdb49ad, type: 3}
       propertyPath: m_LocalEulerAnglesHint.y
-      value: 0
+      value: 329
       objectReference: {fileID: 0}
     - target: {fileID: -8679921383154817045, guid: 56c7907e1e3f6da438ab832a4bdb49ad, type: 3}
       propertyPath: m_LocalEulerAnglesHint.z
@@ -73709,6 +73709,9 @@ MonoBehaviour:
   seaCentre: {x: -56, y: -72}
   seaRadius: 8600
   waveHeight: 8
+  floatHeight: 200
+  bowLength: 350
+  hullWidth: 180
   boatRadius: 250
 --- !u!114 &1729703382
 MonoBehaviour:

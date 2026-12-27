@@ -143,6 +143,9 @@ public class BoatMission : MonoBehaviour
 
     void Play(AudioClip clip)
     {
-        if (clip) audioSource.PlayOneShot(clip);
+        if (!clip) return;
+        audioSource.Stop();          // voix wa7da fel marra
+        audioSource.clip = clip;
+        audioSource.Play();
     }
 }
