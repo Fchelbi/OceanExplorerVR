@@ -1756,6 +1756,12 @@ PrefabInstance:
     - targetCorrespondingSourceObject: {fileID: 919132149155446097, guid: 56c7907e1e3f6da438ab832a4bdb49ad, type: 3}
       insertIndex: -1
       addedObject: {fileID: 1729703381}
+    - targetCorrespondingSourceObject: {fileID: 919132149155446097, guid: 56c7907e1e3f6da438ab832a4bdb49ad, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 1729703382}
+    - targetCorrespondingSourceObject: {fileID: 919132149155446097, guid: 56c7907e1e3f6da438ab832a4bdb49ad, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 1729703383}
   m_SourcePrefab: {fileID: 100100000, guid: 56c7907e1e3f6da438ab832a4bdb49ad, type: 3}
 --- !u!1 &24300305
 GameObject:
@@ -73703,6 +73709,42 @@ MonoBehaviour:
   seaCentre: {x: -56, y: -72}
   seaRadius: 8600
   waveHeight: 8
+--- !u!114 &1729703382
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1729703379}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 4649bb2223418fd4081f892416b07531, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::BoatMission
+  points:
+  - {x: 7000, y: 6000, z: -4000}
+  - {x: 4500, y: 6000, z: -6000}
+  - {x: 1500, y: 6000, z: -7000}
+  reachDistance: 600
+  startSound: {fileID: 8300000, guid: cbb9a51b7c4006343b9d4d124e8be930, type: 3}
+  buoySound: {fileID: 8300000, guid: 3d16ab4b09bd5cb41905cffccfd6db11, type: 3}
+  endSound: {fileID: 8300000, guid: 29841640527605843b54081f04b14c22, type: 3}
+--- !u!114 &1729703383
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1729703379}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 27975603472925447bedc6e0d7d6d51e, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::BoatEffects
+  engineClip: {fileID: 0}
+  volume: 0.25
+  sternDistance: 250
+  foamSize: 90
 --- !u!1 &1733769252
 GameObject:
   m_ObjectHideFlags: 0
