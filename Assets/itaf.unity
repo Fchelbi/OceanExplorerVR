@@ -73710,9 +73710,11 @@ MonoBehaviour:
   seaRadius: 8600
   waveHeight: 8
   floatHeight: 200
-  bowLength: 350
+  bowLength: 250
   hullWidth: 180
+  shoreDepth: 30
   boatRadius: 250
+  channelWidth: 1800
 --- !u!114 &1729703382
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -73730,6 +73732,9 @@ MonoBehaviour:
   - {x: 4500, y: 6000, z: -6000}
   - {x: 1500, y: 6000, z: -7000}
   reachDistance: 600
+  screenDistance: 1
+  screenDrop: 0.28
+  screenTilt: 15
   boardSound: {fileID: 0}
   startSound: {fileID: 8300000, guid: cbb9a51b7c4006343b9d4d124e8be930, type: 3}
   buoySound: {fileID: 8300000, guid: 3d16ab4b09bd5cb41905cffccfd6db11, type: 3}

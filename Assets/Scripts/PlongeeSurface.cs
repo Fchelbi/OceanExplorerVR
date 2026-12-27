@@ -45,6 +45,28 @@ public class PlongeeSurface : MonoBehaviour
     float prochain;
 
     public bool EnSurface => enSurface;
+    public bool EnTransition => enCours;
+
+    /// <summary>Exécute une action derrière un fondu au noir. Faux si un fondu est déjà en cours.</summary>
+    public bool FaireEnFondu(System.Action action)
+    {
+        if (enCours) return false;
+        StartCoroutine(ActionEnFondu(action));
+        return true;
+    }
+
+    IEnumerator ActionEnFondu(System.Action action)
+    {
+        enCours = true;
+        for (float t = 0f; t < 1f; t += Time.unscaledDeltaTime / dureeFondu) { Fondu(t); yield return null; }
+        Fondu(1f);
+        action();
+        yield return new WaitForSecondsRealtime(dureeNoir);
+        for (float t = 1f; t > 0f; t -= Time.unscaledDeltaTime / dureeFondu) { Fondu(t); yield return null; }
+        Fondu(0f);
+        prochain = Time.time + delai;
+        enCours = false;
+    }
 
     void Start()
     {

@@ -1,8 +1,10 @@
 using TMPro;
 using UnityEngine;
+using UnityEngine.InputSystem;
 
 // A mettre sur Old_Boat_Mesh, m3a BoatPilot.
 [RequireComponent(typeof(BoatPilot))]
+[DefaultExecutionOrder(100)]   // ba3d BoatPilot, bech el tableau ma yetra3ch
 public class BoatMission : MonoBehaviour
 {
     [Header("Bouées (b tartib, el lekhra hiya el destination)")]
@@ -14,6 +16,12 @@ public class BoatMission : MonoBehaviour
     };
     public float reachDistance = 600f;
 
+    [Header("Tableau de bord (b metre, b échelle mta3 el joueur)")]
+    public float screenDistance = 1f;    // 9oddem 3inik
+    public float screenDrop = 0.28f;     // ta7t 3inik
+    public float screenTilt = 15f;       // mayla lel fou9
+    Vector3 eyeLocal;                    // blaset el 3inin fel flouka wa9t el toulou3
+
     [Header("Sons (ikhtiyari)")]
     public AudioClip boardSound;   // "Appuyez sur B pour monter à bord"
     public AudioClip startSound;
@@ -23,14 +31,40 @@ public class BoatMission : MonoBehaviour
 
     BoatPilot pilot;
     Transform[] buoys;
-    TextMeshPro text;
+    TextMeshPro text, dashText;
+    Transform dash;
     AudioSource audioSource;
     int current;
     bool started, invited;
+    InputAction restart;
+    PlongeeSurface dive;
+
+    void Awake()
+    {
+        restart = new InputAction(type: InputActionType.Button);
+        restart.AddBinding("<XRController>{RightHand}/primaryButton");
+        restart.AddBinding("<Keyboard>/backspace");
+    }
+
+    void OnEnable()
+    {
+        restart.Enable();
+        GetComponent<BoatPilot>().Disembarked += ResetMission;
+    }
+
+    void ResetMission()
+    {
+        current = 0;
+        started = invited = false;
+        if (audioSource) audioSource.Stop();
+        if (buoys != null)
+            foreach (var buoy in buoys) if (buoy) buoy.gameObject.SetActive(true);
+    }
 
     void Start()
     {
         pilot = GetComponent<BoatPilot>();
+        dive = FindAnyObjectByType<PlongeeSurface>();
         audioSource = gameObject.AddComponent<AudioSource>();
         audioSource.ignoreListenerVolume = true;   // el sout mte3ek ma yitwattach
         boardSound = Boost(boardSound);
@@ -39,6 +73,7 @@ public class BoatMission : MonoBehaviour
         endSound = Boost(endSound);
         CreateBuoys();
         CreateText();
+        CreateDashboard();
     }
 
     // nesta3mlou copie mel bouée mta3 el projet, bla el interaction wel ktiba
@@ -78,6 +113,54 @@ public class BoatMission : MonoBehaviour
         text.outlineColor = Color.black;
     }
 
+    void CreateDashboard()
+    {
+        // inactif: BoatPilot ma ya7sbouch "ard"
+        var panel = GameObject.CreatePrimitive(PrimitiveType.Quad);
+        panel.SetActive(false);
+        panel.name = "Ecran de navigation";
+        var shape = panel.GetComponent<Collider>();
+        shape.enabled = false;
+        Destroy(shape);
+        panel.GetComponent<MeshRenderer>().material =
+            new Material(Shader.Find("Sprites/Default")) { color = new Color(0.01f, 0.09f, 0.14f, 0.9f) };
+        dash = panel.transform;
+
+        var label = new GameObject("Texte navigation");
+        dashText = label.AddComponent<TextMeshPro>();
+        dashText.rectTransform.sizeDelta = new Vector2(0.42f, 0.18f);
+        dashText.alignment = TextAlignmentOptions.Center;
+        dashText.color = new Color(0.55f, 1f, 0.95f);
+        dashText.enableAutoSizing = true;
+        dashText.fontSizeMin = 0.2f;
+        dashText.fontSizeMax = 0.4f;
+        label.transform.SetParent(dash, false);
+        // el quad mkabbar: nraj3ou el texte l kobrou
+        label.transform.localScale = new Vector3(1f / 0.45f, 1f / 0.2f, 1f);
+        label.transform.localPosition = new Vector3(0f, 0f, -0.01f);
+    }
+
+    void LateUpdate()
+    {
+        bool aboard = pilot.Aboard;
+        bool justBoarded = aboard && !dash.gameObject.activeSelf;
+        if (dash.gameObject.activeSelf != aboard) dash.gameObject.SetActive(aboard);
+        if (!aboard || !dive) return;
+        if (justBoarded) eyeLocal = transform.InverseTransformPoint(Camera.main.transform.position);
+
+        float scale = dive.transform.lossyScale.x;
+        float course = Mathf.Repeat(transform.eulerAngles.y + pilot.bowAngle, 360f);
+        Vector3 heading = Quaternion.Euler(0f, course, 0f) * Vector3.forward;
+        dash.SetPositionAndRotation(
+            transform.TransformPoint(eyeLocal) + (heading * screenDistance + Vector3.down * screenDrop) * scale,
+            Quaternion.Euler(screenTilt, course, 0f));
+        dash.localScale = new Vector3(0.45f * scale, 0.2f * scale, scale);
+
+        string[] names = { "N", "NE", "E", "SE", "S", "SO", "O", "NO" };
+        dashText.text = "Cap " + course.ToString("0") + "° " + names[Mathf.RoundToInt(course / 45f) % 8] + "\n" + text.text;
+        text.enabled = false;   // el ktiba tawa 3al tableau, mouch fel camera
+    }
+
     void Update()
     {
         // wa9t el voix, el ba7r wel moteur yitwattaw
@@ -100,7 +183,9 @@ public class BoatMission : MonoBehaviour
         float knots = Mathf.Abs(pilot.Speed) / 160f * 1.94f;
         if (current >= points.Length)
         {
-            text.text = "Bravo ! Vous êtes arrivé.\nVitesse : " + knots.ToString("0") + " nœuds";
+            text.text = "Bravo ! Vous êtes arrivé.\nA (ou Retour arrière) : recommencer";
+            if (restart.WasPressedThisFrame() && dive)
+                dive.FaireEnFondu(() => { pilot.ReturnToDock(); ResetMission(); });
             return;
         }
 
@@ -124,7 +209,12 @@ public class BoatMission : MonoBehaviour
                     "\n" + (toTarget.magnitude / 160f).ToString("0") + " m   |   " + knots.ToString("0") + " nœuds";
     }
 
-    void OnDisable() { AudioListener.volume = 1f; }
+    void OnDisable()
+    {
+        AudioListener.volume = 1f;
+        restart.Disable();
+        if (pilot) pilot.Disembarked -= ResetMission;
+    }
 
     // ykabbar sout mkhaffet (tsajjel b telephone)
     static AudioClip Boost(AudioClip clip)

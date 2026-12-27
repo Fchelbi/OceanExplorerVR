@@ -25,6 +25,7 @@ public class BoatPilot : MonoBehaviour
     [Header("El ard (jazira, skhour, ponton)")]
     public float bowLength = 450f;    // 9addech 9odem el flouka nthabtou
     public float hullWidth = 180f;    // nos 3ordh el flouka
+    public float shoreDepth = 90f;    // kabbrou bech tou9ef ab3ad 3al plage
 
     readonly System.Collections.Generic.HashSet<Collider> land = new System.Collections.Generic.HashSet<Collider>();
     float startHeight;
@@ -36,13 +37,19 @@ public class BoatPilot : MonoBehaviour
     [Header("Collision")]
     public float boatRadius = 250f;
 
-    public bool CanBoard => !Aboard && dive != null && dive.EnSurface &&
+    public bool CanBoard => !Aboard && dive != null && dive.EnSurface && !dive.EnTransition &&
                             Vector3.Distance(player.position, transform.position) <= boardDistance;
 
     Transform obstacles;
 
     public float Speed { get; private set; }
     public bool Aboard { get; private set; }
+    public bool Anchored { get; set; }   // wsel: el flouka wa9fa
+    public event System.Action Disembarked;
+
+    Vector3 dockPosition;
+    float dockYaw;
+    readonly RaycastHit[] hits = new RaycastHit[32];
 
     Transform player;
     PlongeeSurface dive;
@@ -86,6 +93,9 @@ public class BoatPilot : MonoBehaviour
             foreach (var surface in wave.GetComponentsInChildren<SkinnedMeshRenderer>())
                 if (!IsNamed(surface.transform, "Globe")) list.Add(surface);
         waves = list.ToArray();
+        WaterSurfaceSampler.Preload(waves);   // marra wa7da, mouch wa9t el navigation
+        dockPosition = position;
+        dockYaw = yaw;
 
         dive = FindAnyObjectByType<PlongeeSurface>();
         if (dive == null) { Debug.LogError("BoatPilot: XR Origin ma l9itouch"); enabled = false; return; }
@@ -99,10 +109,12 @@ public class BoatPilot : MonoBehaviour
 
     void LateUpdate()
     {
-        if (board.WasPressedThisFrame()) Toggle();
+        if (board.WasPressedThisFrame() && (Aboard || CanBoard)) dive.FaireEnFondu(Toggle);
 
-        float gas = Aboard ? throttle.ReadValue<float>() : 0f;
-        float wheel = Aboard ? steer.ReadValue<float>() : 0f;
+        bool driving = Aboard && !dive.EnTransition;
+        float gas = driving ? throttle.ReadValue<float>() : 0f;
+        float wheel = driving ? steer.ReadValue<float>() : 0f;
+        if (Anchored) { gas = 0f; Speed = 0f; }
         bool pushing = Mathf.Abs(gas) > 0.1f;
         Speed = Mathf.MoveTowards(Speed, pushing ? gas * maxSpeed : 0f,
                                   (pushing ? acceleration : waterDrag) * Time.deltaTime);
@@ -127,6 +139,7 @@ public class BoatPilot : MonoBehaviour
             Speed = 0f;
         }
 
+        StayInChannel();
         AvoidObstacles();
 
         height = Mathf.Lerp(height, TargetHeight(), 3f * Time.deltaTime);
@@ -162,7 +175,7 @@ public class BoatPilot : MonoBehaviour
             if (t.IsChildOf(transform) || t.IsChildOf(player)) continue;
             if (IsNamed(t, "Bouee") || IsNamed(t, "Globe")) continue;
             Bounds b = shown.bounds;
-            if (b.max.y < startHeight - 20f || b.min.y > startHeight + 900f) continue;
+            if (b.max.y < startHeight - shoreDepth || b.min.y > startHeight + 900f) continue;
 
             var shape = mesh.gameObject.AddComponent<MeshCollider>();
             shape.sharedMesh = mesh.sharedMesh;
@@ -196,12 +209,9 @@ public class BoatPilot : MonoBehaviour
     bool IsLand(Vector3 point)
     {
         var from = new Vector3(point.x, startHeight + 900f, point.z);
-        foreach (var hit in Physics.RaycastAll(from, Vector3.down, 920f))
-            if (land.Contains(hit.collider))
-            {
-                Debug.Log("Ard: " + hit.collider.name);
-                return true;
-            }
+        int count = Physics.RaycastNonAlloc(from, Vector3.down, hits, 900f + shoreDepth);
+        for (int i = 0; i < count; i++)
+            if (land.Contains(hits[i].collider)) return true;
         return false;
     }
 
@@ -213,6 +223,49 @@ public class BoatPilot : MonoBehaviour
     }
 
     // kol child fi "Obstacles" = dayra mamnou3a, el kobr mte3ha = Scale X
+    public float channelWidth = 1200f;   // nos 3ordh el mamarr
+
+    // el flouka tab9a fi mamarr bin blaset el toulou3 wel bouees
+    void StayInChannel()
+    {
+        var mission = GetComponent<BoatMission>();
+        if (!mission) return;
+        Vector2 p = new Vector2(position.x, position.z);
+        Vector2 a = new Vector2(dockPosition.x, dockPosition.z);
+        Vector2 best = a;
+        float bestDistance = Vector2.Distance(p, a);
+        foreach (Vector3 point in mission.points)
+        {
+            Vector2 b = new Vector2(point.x, point.z);
+            Vector2 ab = b - a;
+            Vector2 near = a + ab * Mathf.Clamp01(Vector2.Dot(p - a, ab) / Mathf.Max(ab.sqrMagnitude, 1f));
+            float d = Vector2.Distance(p, near);
+            if (d < bestDistance) { best = near; bestDistance = d; }
+            a = b;
+        }
+        if (bestDistance <= channelWidth) return;
+        Vector2 edge = best + (p - best).normalized * channelWidth;
+        position.x = edge.x;
+        position.z = edge.y;
+    }
+
+    // khtout sofr fel Scene: 7doud el mamarr
+    void OnDrawGizmosSelected()
+    {
+        var mission = GetComponent<BoatMission>();
+        if (!mission) return;
+        Gizmos.color = Color.yellow;
+        Vector3 a = transform.position;
+        foreach (Vector3 point in mission.points)
+        {
+            Vector3 b = new Vector3(point.x, a.y, point.z);
+            Vector3 side = Vector3.Cross(Vector3.up, (b - a).normalized) * channelWidth;
+            Gizmos.DrawLine(a + side, b + side);
+            Gizmos.DrawLine(a - side, b - side);
+            a = b;
+        }
+    }
+
     void AvoidObstacles()
     {
         if (!obstacles) return;
@@ -243,7 +296,6 @@ public class BoatPilot : MonoBehaviour
     {
         if (!Aboard)
         {
-            if (!CanBoard) return;
             pontoonPosition = player.position;
             pontoonRotation = player.rotation;
             SetControls(false);
@@ -257,7 +309,26 @@ public class BoatPilot : MonoBehaviour
             player.SetPositionAndRotation(pontoonPosition, pontoonRotation);
             Physics.SyncTransforms();
             SetControls(true);
+            ReturnToDock();   // sinon el flouka tab9a b3ida w ma najjmouch netl3ou fiha
+            Disembarked?.Invoke();
         }
+    }
+
+    /// <summary>Yrajja3 el flouka l blasetha el loula.</summary>
+    public void ReturnToDock()
+    {
+        position = dockPosition;
+        yaw = dockYaw;
+        height = startHeight;
+        Speed = 0f;
+        transform.SetPositionAndRotation(position, Quaternion.Euler(0f, yaw, 0f));
+        if (Aboard)
+        {
+            Vector3 heading = Quaternion.Euler(0f, yaw + bowAngle, 0f) * Vector3.forward;
+            player.SetPositionAndRotation(position + Vector3.up * seatHeight + heading * seatForward,
+                                          Quaternion.Euler(0f, yaw + bowAngle, 0f));
+        }
+        Physics.SyncTransforms();
     }
 
     // wa9t el joueur 3al flouka: la 3oum, la machi, la ghots
