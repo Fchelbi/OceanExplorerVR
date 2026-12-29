@@ -193,7 +193,7 @@ public static class RemovePlaceholders
             PrefabUtility.RecordPrefabInstancePropertyModifications(station.transform);
 
             // One box around the whole station: pointing at it or touching it presses the button.
-            Bounds lb = LocalBounds(dive, station);
+            Bounds lb = PolishAssets.LocalBounds(dive, station);
             var box = Undo.AddComponent<BoxCollider>(dive.gameObject);
             box.center = lb.center;
             box.size = lb.size;
@@ -243,25 +243,6 @@ public static class RemovePlaceholders
         label.transform.SetPositionAndRotation(new Vector3(b.center.x, b.max.y + 0.15f, b.center.z),
                                                Quaternion.LookRotation(-dir));   // TextMeshPro is read from its -Z side
         label.transform.localScale = source.transform.lossyScale / Mathf.Max(dive.lossyScale.x, 1e-4f);
-    }
-
-    /// <summary>Bounds of the meshes of `go`, in the local space of `space`.</summary>
-    static Bounds LocalBounds(Transform space, GameObject go)
-    {
-        bool any = false;
-        var lb = new Bounds();
-        foreach (MeshFilter mf in go.GetComponentsInChildren<MeshFilter>(true))
-        {
-            if (mf.sharedMesh == null) continue;
-            Bounds mb = mf.sharedMesh.bounds;
-            for (int i = 0; i < 8; i++)
-            {
-                var corner = new Vector3((i & 1) == 0 ? mb.min.x : mb.max.x, (i & 2) == 0 ? mb.min.y : mb.max.y, (i & 4) == 0 ? mb.min.z : mb.max.z);
-                Vector3 p = space.InverseTransformPoint(mf.transform.TransformPoint(corner));
-                if (!any) { lb = new Bounds(p, Vector3.zero); any = true; } else lb.Encapsulate(p);
-            }
-        }
-        return lb;
     }
 
     // =========================================================== 4. Scan

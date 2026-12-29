@@ -258,6 +258,25 @@ public static class PolishAssets
         model.position += bottom - new Vector3(b.center.x, b.min.y, b.center.z);
     }
 
+    /// <summary>Bounds of the meshes of `go`, in the local space of `space`.</summary>
+    public static Bounds LocalBounds(Transform space, GameObject go)
+    {
+        bool any = false;
+        var lb = new Bounds();
+        foreach (MeshFilter mf in go.GetComponentsInChildren<MeshFilter>(true))
+        {
+            if (mf.sharedMesh == null) continue;
+            Bounds mb = mf.sharedMesh.bounds;
+            for (int i = 0; i < 8; i++)
+            {
+                var corner = new Vector3((i & 1) == 0 ? mb.min.x : mb.max.x, (i & 2) == 0 ? mb.min.y : mb.max.y, (i & 4) == 0 ? mb.min.z : mb.max.z);
+                Vector3 p = space.InverseTransformPoint(mf.transform.TransformPoint(corner));
+                if (!any) { lb = new Bounds(p, Vector3.zero); any = true; } else lb.Encapsulate(p);
+            }
+        }
+        return lb;
+    }
+
     /// <summary>True if the mesh is one of Unity's built-in primitives (Cube, Sphere, Cylinder, Capsule, Plane, Quad).</summary>
     public static bool IsPrimitive(Mesh m) =>
         m != null && AssetDatabase.GetAssetPath(m) == "Library/unity default resources";

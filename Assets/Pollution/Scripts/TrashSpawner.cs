@@ -89,10 +89,12 @@ public class TrashSpawner : MonoBehaviour
         return true;
     }
 
-    /// <summary>5. On its side, random turn, tilted like the sand, a bit buried.</summary>
+    /// <summary>5. On its side (or flat for a LieFlat trash), random turn, tilted like the sand, a bit buried.</summary>
     GameObject LayOnSand(GameObject prefab, RaycastHit hit)
     {
-        Quaternion onSide = Quaternion.Euler(Random.Range(80f, 100f), 0f, Random.Range(-15f, 15f));   // bottles/cans are made standing
+        Quaternion onSide = prefab.GetComponent<LieFlat>() != null
+            ? Quaternion.Euler(Random.Range(-8f, 8f), 0f, Random.Range(-8f, 8f))           // bag, crushed can: already flat
+            : Quaternion.Euler(Random.Range(80f, 100f), 0f, Random.Range(-15f, 15f));    // bottles/cans are made standing
         Quaternion turn = Quaternion.AngleAxis(Random.Range(0f, 360f), Vector3.up);
         Quaternion slope = Quaternion.FromToRotation(Vector3.up, hit.normal);
         GameObject trash = Instantiate(prefab, hit.point, slope * turn * onSide);
