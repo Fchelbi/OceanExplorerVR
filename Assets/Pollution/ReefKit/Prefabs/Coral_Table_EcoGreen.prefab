@@ -46,7 +46,6 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::ReefLife
   colorize: 1
-  deadColor: {r: 0.32, g: 0.32, b: 0.3, a: 1}
   colorBoost: 1.25
   healthyGlow: 0.2
   deadSize: 0.85

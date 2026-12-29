@@ -3,7 +3,97 @@ guid: 5fe2096a749204fe59a322db4e557ab8
 ModelImporter:
   serializedVersion: 24600
   internalIDToNameTable: []
-  externalObjects: {}
+  externalObjects:
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: PL_Bag
+    second: {fileID: 2100000, guid: 430a2fdc321a5462dadd9fb2c1cb8a8a, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: PL_BinMain
+    second: {fileID: 2100000, guid: 3386a626dc2c64ac1893f87d9fa53ebb, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: PL_Brass
+    second: {fileID: 2100000, guid: d053a860a05fa4a3bb543db86763f85b, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: PL_Button
+    second: {fileID: 2100000, guid: 59dddc7bea8f6426287212c5fd689a58, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: PL_CanRed
+    second: {fileID: 2100000, guid: a30f54607d8a54d40902fea34c010546, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: PL_Cup
+    second: {fileID: 2100000, guid: 07c65d22d951e46afa82dd23ae689fa9, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: PL_CupBand
+    second: {fileID: 2100000, guid: 30abdf605b28c492791cac597715b450, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: PL_Glass
+    second: {fileID: 2100000, guid: 52b9dc12387bf4a59913fad0368ede65, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: PL_GlassGreen
+    second: {fileID: 2100000, guid: e7e42555466004c5588b681b02b9e20c, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: PL_Gold
+    second: {fileID: 2100000, guid: 71b06a750b2d84965bb91d3d3cf839c5, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: PL_Metal
+    second: {fileID: 2100000, guid: c6e89bc7749c749c496d865ad7acd972, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: PL_Pearl
+    second: {fileID: 2100000, guid: 610a6b5cbcd054c548506a450c8d54bb, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: PL_Rim
+    second: {fileID: 2100000, guid: c6c5ce289a01746f9a6887f4bee54c01, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: PL_Stone
+    second: {fileID: 2100000, guid: 889857b27ef25424c906dabab07bf9c3, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: PL_Straw
+    second: {fileID: 2100000, guid: c0e54c977921646a294ff733b2e8d1c8, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: PL_White
+    second: {fileID: 2100000, guid: 76707860370e34ebb97e70519daec7cf, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: PL_Wood
+    second: {fileID: 2100000, guid: f2df47aa3f0424b5fb6fc63511248485, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: RK_CoralPink
+    second: {fileID: 2100000, guid: 83f4d69cd7e1646caa5cd4b8ef7dc772, type: 2}
   materials:
     materialImportMode: 2
     materialName: 0
@@ -43,9 +133,9 @@ ModelImporter:
     preBakeTriangleCollisionMesh: 0
     importPhysicalCameras: 1
     importVisibility: 1
-    importBlendShapes: 1
-    importCameras: 1
-    importLights: 1
+    importBlendShapes: 0
+    importCameras: 0
+    importLights: 0
     nodeNameCollisionStrategy: 1
     fileIdsGeneration: 2
     swapUVChannels: 0
@@ -53,8 +143,8 @@ ModelImporter:
     useFileUnits: 1
     keepQuads: 0
     weldVertices: 1
-    bakeAxisConversion: 0
-    preserveHierarchy: 0
+    bakeAxisConversion: 1
+    preserveHierarchy: 1
     skinWeightsMode: 0
     maxBonesPerVertex: 4
     minBoneWeight: 0.001
@@ -85,7 +175,7 @@ ModelImporter:
     normalSmoothingSource: 0
     calculateBlendshapeNormalsDeltaFromImportedNormals: 0
   referencedClips: []
-  importAnimation: 1
+  importAnimation: 0
   humanDescription:
     serializedVersion: 3
     human: []
