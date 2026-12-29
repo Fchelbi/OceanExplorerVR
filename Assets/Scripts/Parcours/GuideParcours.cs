@@ -1,5 +1,6 @@
 ﻿using System;
 using System.Collections;
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.UI;
 using System.Linq;
@@ -69,6 +70,16 @@ public class GuideParcours : MonoBehaviour
     public AudioClip voixFin;
     [Tooltip("Rejouer la voix de l'étape quand l'aide est répétée (joueur bloqué).")]
     public bool voixAvecAide = true;
+    [Tooltip("Sous-titres affichés pendant les voix (vide = pas de sous-titres).")]
+    public SousTitres sousTitres;
+    [Tooltip("Attente (s) après le lancement avant la voix d'accueil.")]
+    public float delaiVoixAccueil = 1f;
+    [Tooltip("Une étape doit durer ce temps (s) avant que sa voix parte (évite les changements d'un instant).")]
+    public float delaiVoixEtape = 0.6f;
+    [Tooltip("Boule lâchée : attente (s) avant de redire la voix de la boule (elle est peut-être en train de se poser dans la lanterne).")]
+    public float delaiVoixBouleLachee = 2.5f;
+    [Tooltip("Silence (s) entre deux voix qui se suivent.")]
+    public float pauseEntreVoix = 0.3f;
 
     [Header("Vibrations des manettes")]
     [Range(0f, 1f)] public float vibrationPose = 0.7f;
@@ -102,6 +113,15 @@ public class GuideParcours : MonoBehaviour
 
     /// <summary>Vrai pendant qu'une voix du guide est jouée (les ambiances baissent).</summary>
     public bool VoixEnCours => sourceVoix != null && sourceVoix.isPlaying;
+
+    /// <summary>Comme VoixEnCours, mais reste vrai pendant le court silence entre deux voix qui se suivent.</summary>
+    public bool VoixActive => VoixEnCours || (fileVoix.Count > 0 && Time.time < finVoix + 1f);
+
+    /// <summary>Une voix en attente. etape == null : voix d'animal, toujours jouée.</summary>
+    class VoixEnAttente { public AudioClip clip; public string texte; public Etape? etape; public float auPlusTot; }
+    readonly List<VoixEnAttente> fileVoix = new List<VoixEnAttente>();
+    bool voixJouee;          // une voix a été lancée et sa fin n'a pas encore été traitée
+    float finVoix = -10f;
     bool blink;
 
     // ---------------------------------------------------------------- textes
@@ -134,6 +154,23 @@ public class GuideParcours : MonoBehaviour
         }
     }
 
+    /// <summary>Sous-titre de la voix d'une étape : exactement les paroles enregistrées.</summary>
+    public static string SousTitre(Etape e)
+    {
+        switch (e)
+        {
+            case Etape.Accueil: return "Bienvenue dans BleuOceanVR. Le phare s'est éteint. Aidez-nous à lui rendre sa lumière. Appuyez sur Commencer.";
+            case Etape.Boule: return "Regardez la boule lumineuse qui flotte sur l'eau. Visez-la avec votre rayon, puis attrapez-la.";
+            case Etape.Lanterne: return "Bravo ! Montez maintenant jusqu'au sommet du phare et posez la boule dans la lanterne.";
+            case Etape.Plonger: return "Magnifique ! Le phare brille à nouveau. Visez la bouée Plonger pour explorer l'océan.";
+            case Etape.Decouvrir: return "Vous êtes sous l'eau. Quatre animaux vous attendent. Visez chacun d'eux pour le découvrir.";
+            case Etape.Remonter: return "Vous avez découvert les quatre animaux. Visez la bouée Remonter pour revenir à la surface.";
+            case Etape.RemonterAvant: return "Cette étape n'est pas encore terminée. Suivez la lumière pour continuer.";
+            case Etape.Fin: return "Félicitations ! Vous avez rallumé le phare et exploré l'océan. Pour le protéger, réduisons nos déchets plastiques. Merci d'avoir joué.";
+            default: return "";
+        }
+    }
+
     static int Numero(Etape e) => e switch
     {
         Etape.Boule => 1, Etape.Lanterne => 2, Etape.Plonger => 3, Etape.Decouvrir => 3, Etape.Remonter => 4, Etape.RemonterAvant => 2, _ => 0
@@ -156,6 +193,8 @@ public class GuideParcours : MonoBehaviour
         if (phare && phare.socket) phare.socket.selectEntered.AddListener(OnBoulePosee);
         if (hud) { hudGroupe = hud.GetComponent<CanvasGroup>(); if (hudGroupe == null) hudGroupe = hud.gameObject.AddComponent<CanvasGroup>(); }
         EtapeActuelle = Etape.Accueil;
+        CouperVoix();
+        VoixEtape(Etape.Accueil, delaiVoixAccueil);
         EtapeChangee?.Invoke(Etape.Accueil);
     }
 
@@ -165,6 +204,7 @@ public class GuideParcours : MonoBehaviour
     public void Commencer()
     {
         if (EtapeActuelle != Etape.Accueil) return;
+        CouperVoix();   // la voix d'accueil s'arrête tout de suite
         Afficher(panneauAccueil, false);
         Afficher(hud, true);
         Changer(phare && phare.Allume ? Etape.Plonger : Etape.Boule);
@@ -177,6 +217,7 @@ public class GuideParcours : MonoBehaviour
     /// </summary>
     public void Recommencer()
     {
+        CouperVoix();
         StartCoroutine(SocketEnPause(4.5f));   // sinon le socket ressaisit aussitôt la boule lâchée
         if (boule != null && boule.isSelected && boule.interactionManager != null)
             foreach (var i in boule.interactorsSelecting.ToArray())
@@ -197,12 +238,14 @@ public class GuideParcours : MonoBehaviour
         Afficher(hud, false);
         Afficher(panneauAccueil, true);
         EtapeActuelle = Etape.Accueil;
+        VoixEtape(Etape.Accueil, delaiVoixAccueil);   // comme au lancement
         EtapeChangee?.Invoke(Etape.Accueil);
     }
 
     void Changer(Etape e)
     {
         if (e == EtapeActuelle) return;
+        bool bouleLachee = EtapeActuelle == Etape.Lanterne && e == Etape.Boule;
         EtapeActuelle = e;
         debutEtape = Time.time;
         dernierProgres = Time.time;
@@ -212,7 +255,7 @@ public class GuideParcours : MonoBehaviour
         // son discret + voix facultative (le son d'étape ne recouvre pas un son qui vient d'être joué)
         if (e == Etape.Fin) Son(sonFin, true);
         else if (e != Etape.Accueil) Son(sonEtape, false);
-        Voix(VoixDe(e));
+        VoixEtape(e, bouleLachee ? delaiVoixBouleLachee : delaiVoixEtape);
         EtapeChangee?.Invoke(e);
     }
 
@@ -232,13 +275,47 @@ public class GuideParcours : MonoBehaviour
         Etape.Decouvrir => voixDecouvrir, Etape.Remonter => voixRemonter, Etape.RemonterAvant => voixRemonterAvant, Etape.Fin => voixFin, _ => null
     };
 
-    /// <summary>Joue une voix ; jamais deux voix en même temps. Emplacement vide : rien ne se passe.</summary>
-    void Voix(AudioClip c)
+    /// <summary>
+    /// Met une voix en file : jamais deux voix en même temps, la suivante attend la fin de la précédente.
+    /// Emplacement vide : rien ne se passe.
+    /// </summary>
+    void Voix(AudioClip c, string texte, Etape? etape, float delai)
     {
         if (c == null || sourceVoix == null) return;
-        sourceVoix.Stop();
-        sourceVoix.clip = c;
+        fileVoix.Add(new VoixEnAttente { clip = c, texte = texte, etape = etape, auPlusTot = Time.time + delai });
+    }
+
+    void VoixEtape(Etape e, float delai)
+    {
+        fileVoix.RemoveAll(v => v.etape != null);   // une consigne pas encore dite est remplacée par la nouvelle
+        Voix(VoixDe(e), SousTitre(e), e, delai);
+    }
+
+    /// <summary>Arrête la voix en cours et oublie celles qui attendent.</summary>
+    void CouperVoix()
+    {
+        fileVoix.Clear();
+        if (sourceVoix != null) sourceVoix.Stop();
+        voixJouee = false; finVoix = -10f;
+        if (sousTitres) sousTitres.Cacher();
+    }
+
+    void AvancerVoix()
+    {
+        if (sourceVoix == null || sourceVoix.isPlaying) return;
+        if (voixJouee)
+        {
+            voixJouee = false; finVoix = Time.time;
+            if (sousTitres) sousTitres.Cacher();
+        }
+        if (fileVoix.Count == 0 || Time.time < finVoix + pauseEntreVoix) return;
+        var v = fileVoix[0];
+        if (Time.time < v.auPlusTot) return;
+        fileVoix.RemoveAt(0);
+        sourceVoix.clip = v.clip;
         sourceVoix.Play();
+        voixJouee = true;
+        if (sousTitres) sousTitres.Montrer(v.texte);
     }
 
     static void Vibrer(Component main, float amplitude, float duree)
@@ -272,6 +349,7 @@ public class GuideParcours : MonoBehaviour
 
     void Update()
     {
+        AvancerVoix();
         if (EtapeActuelle == Etape.Accueil || EtapeActuelle == Etape.Fin) return;
         bool surface = plongee == null || plongee.EnSurface;
         bool tenue = boule != null && boule.isSelected && !(boule.firstInteractorSelecting is XRSocketInteractor);
@@ -313,7 +391,7 @@ public class GuideParcours : MonoBehaviour
             dernierProgres = Time.time;
             if (texteAide) texteAide.text = Aide(EtapeActuelle);
             blink = true;
-            if (voixAvecAide && !VoixEnCours) Voix(VoixDe(EtapeActuelle));
+            if (voixAvecAide && !VoixEnCours && fileVoix.Count == 0) VoixEtape(EtapeActuelle, 0f);
             AideRepetee?.Invoke(EtapeActuelle);
         }
         if (texteAide && blink)
@@ -451,7 +529,7 @@ public class GuideParcours : MonoBehaviour
         MettreAJourTextes();
         Son(sonDecouverte, true);
         Vibrer(viseurActif, vibrationDecouverte, dureeVibrationDecouverte);
-        if (a.voix != null) Voix(a.voix);
+        Voix(a.voix, a.sousTitre, null, 0.4f);   // juste après le petit son de découverte
         AnimalDecouvert?.Invoke(a);
     }
 

@@ -53,7 +53,7 @@ public class AmbianceSonore : MonoBehaviour
     {
         float cible = plongee == null || plongee.EnSurface ? 1f : 0f;
         melange = Mathf.MoveTowards(melange, cible, Time.unscaledDeltaTime / Mathf.Max(0.01f, dureeFondu));
-        float duckCible = guide != null && guide.VoixEnCours ? ducking : 1f;
+        float duckCible = guide != null && guide.VoixActive ? ducking : 1f;
         duck = Mathf.MoveTowards(duck, duckCible, Time.unscaledDeltaTime * 2f);
         Appliquer();
     }
@@ -74,8 +74,9 @@ public class AmbianceSonore : MonoBehaviour
         for (int i = 0; i < a.Length && i < v.Length; i++)
         {
             var s = a[i]; if (!s) continue;
-            // le phare règle lui-même le volume de ses sons : on agit sur "mute" pour ne pas le contredire
-            if (s.GetComponentInParent<PhareActivation>()) { s.mute = g < 0.05f; continue; }
+            // le phare règle lui-même le volume de ses sons : on agit sur "mute" et sur son atténuation
+            var phare = s.GetComponentInParent<PhareActivation>();
+            if (phare) { s.mute = g < 0.05f; phare.Attenuation = duck; continue; }
             s.volume = v[i] * g * duck;
             if (s.loop && !s.isPlaying && g > 0.01f && s.clip) s.Play();
         }

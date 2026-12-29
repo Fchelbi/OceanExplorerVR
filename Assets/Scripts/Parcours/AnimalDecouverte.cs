@@ -11,6 +11,8 @@ public class AnimalDecouverte : MonoBehaviour
     [TextArea(2, 4)] public string information = "Les requins aident à équilibrer la chaîne alimentaire.";
     [Tooltip("Voix facultative lue à la découverte (vide = pas de voix).")]
     public AudioClip voix;
+    [Tooltip("Sous-titre affiché pendant la voix (identique à ce qui est dit).")]
+    [TextArea(2, 4)] public string sousTitre = "";
     [Tooltip("Rendus utilisés pour savoir où est l'animal et s'il est visé (vide = tous les enfants).")]
     public Renderer[] rendus;
 

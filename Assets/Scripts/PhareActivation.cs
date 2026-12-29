@@ -42,6 +42,8 @@ public class PhareActivation : MonoBehaviour
     float niveau;        // 0 éteint .. 1 allumé
     float cible;
     public bool Allume => cible > 0.5f;
+    /// <summary>Multiplicateur de volume des sons du phare (baissé par AmbianceSonore pendant une voix).</summary>
+    public float Attenuation { get; set; } = 1f;
 
     void Awake()
     {
@@ -74,7 +76,7 @@ public class PhareActivation : MonoBehaviour
         if (sourceCarillon != null)
         {
             sourceCarillon.Stop();              // jamais deux carillons à la fois
-            sourceCarillon.volume = volumeCarillon;
+            sourceCarillon.volume = volumeCarillon * Attenuation;
             sourceCarillon.Play();
         }
         if (sourceBourdon != null && !sourceBourdon.isPlaying)
@@ -101,11 +103,11 @@ public class PhareActivation : MonoBehaviour
 
         if (sourceBourdon != null)
         {
-            sourceBourdon.volume = volumeBourdon * niveau;
+            sourceBourdon.volume = volumeBourdon * niveau * Attenuation;
             if (niveau <= 0f && cible <= 0f && sourceBourdon.isPlaying) sourceBourdon.Stop();
         }
-        if (sourceCarillon != null && cible <= 0f && sourceCarillon.isPlaying)
-            sourceCarillon.volume = volumeCarillon * niveau;  // le carillon s'efface aussi si on retire la boule
+        if (sourceCarillon != null && sourceCarillon.isPlaying)
+            sourceCarillon.volume = volumeCarillon * Attenuation * (cible <= 0f ? niveau : 1f);  // le carillon s'efface aussi si on retire la boule
     }
 
     void Appliquer(float k)

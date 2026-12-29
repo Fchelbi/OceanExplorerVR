@@ -16532,7 +16532,8 @@ MonoBehaviour:
   identifiant: requin
   nom: Requin
   information: "Les requins aident \xE0 \xE9quilibrer la cha\xEEne alimentaire de l'oc\xE9an."
-  voix: {fileID: 0}
+  voix: {fileID: 8300000, guid: caf001fd80c9caf408a3cdefc0c42a4c, type: 3}
+  sousTitre: "Le requin. Il aide \xE0 \xE9quilibrer la cha\xEEne alimentaire."
   rendus:
   - {fileID: 1735716700}
   - {fileID: 261378864}
@@ -17584,6 +17585,81 @@ Transform:
   m_CorrespondingSourceObject: {fileID: 8897093224900880590, guid: 104193920de310d499be250f729a514e, type: 3}
   m_PrefabInstance: {fileID: 427058857}
   m_PrefabAsset: {fileID: 0}
+--- !u!1 &427711657
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 427711658}
+  - component: {fileID: 427711660}
+  - component: {fileID: 427711659}
+  m_Layer: 5
+  m_Name: Fond
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!224 &427711658
+RectTransform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 427711657}
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 973140442}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+  m_AnchorMin: {x: 0, y: 0}
+  m_AnchorMax: {x: 1, y: 1}
+  m_AnchoredPosition: {x: 0, y: 0}
+  m_SizeDelta: {x: 0, y: 0}
+  m_Pivot: {x: 0.5, y: 0.5}
+--- !u!114 &427711659
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 427711657}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: fe87c0e1cc204ed48ad3b37840f39efc, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: UnityEngine.UI::UnityEngine.UI.Image
+  m_Material: {fileID: 0}
+  m_Color: {r: 0.02, g: 0.05, b: 0.1, a: 0.85}
+  m_RaycastTarget: 0
+  m_RaycastPadding: {x: 0, y: 0, z: 0, w: 0}
+  m_Maskable: 1
+  m_OnCullStateChanged:
+    m_PersistentCalls:
+      m_Calls: []
+  m_Sprite: {fileID: 21300000, guid: 032add3ff6616cf44b9cf2f3ad6ebe2e, type: 3}
+  m_Type: 1
+  m_PreserveAspect: 0
+  m_FillCenter: 1
+  m_FillMethod: 4
+  m_FillAmount: 1
+  m_FillClockwise: 1
+  m_FillOrigin: 0
+  m_UseSpriteMesh: 0
+  m_PixelsPerUnitMultiplier: 1
+--- !u!222 &427711660
+CanvasRenderer:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 427711657}
+  m_CullTransparentMesh: 1
 --- !u!1 &428908954
 GameObject:
   m_ObjectHideFlags: 0
@@ -26349,6 +26425,143 @@ MonoBehaviour:
   m_SelectedFaces: 
   m_SelectedEdges: []
   m_SelectedVertices: 
+--- !u!1 &674577468
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 674577471}
+  - component: {fileID: 674577470}
+  - component: {fileID: 674577469}
+  m_Layer: 5
+  m_Name: Texte
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!114 &674577469
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 674577468}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: f4688fdb7df04437aeb418b961361dc5, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Unity.TextMeshPro::TMPro.TextMeshProUGUI
+  m_Material: {fileID: 0}
+  m_Color: {r: 1, g: 1, b: 1, a: 1}
+  m_RaycastTarget: 0
+  m_RaycastPadding: {x: 0, y: 0, z: 0, w: 0}
+  m_Maskable: 1
+  m_OnCullStateChanged:
+    m_PersistentCalls:
+      m_Calls: []
+  m_text: 
+  m_isRightToLeft: 0
+  m_fontAsset: {fileID: 11400000, guid: 8f586378b4e144a9851e7b34d9b748ee, type: 2}
+  m_sharedMaterial: {fileID: 2180264, guid: 8f586378b4e144a9851e7b34d9b748ee, type: 2}
+  m_fontSharedMaterials: []
+  m_fontMaterial: {fileID: 0}
+  m_fontMaterials: []
+  m_fontColor32:
+    serializedVersion: 2
+    rgba: 4294967295
+  m_fontColor: {r: 1, g: 1, b: 1, a: 1}
+  m_enableVertexGradient: 0
+  m_colorMode: 3
+  m_fontColorGradient:
+    topLeft: {r: 1, g: 1, b: 1, a: 1}
+    topRight: {r: 1, g: 1, b: 1, a: 1}
+    bottomLeft: {r: 1, g: 1, b: 1, a: 1}
+    bottomRight: {r: 1, g: 1, b: 1, a: 1}
+  m_fontColorGradientPreset: {fileID: 0}
+  m_spriteAsset: {fileID: 0}
+  m_tintAllSprites: 0
+  m_StyleSheet: {fileID: 0}
+  m_TextStyleHashCode: -1183493901
+  m_overrideHtmlColors: 0
+  m_faceColor:
+    serializedVersion: 2
+    rgba: 4294967295
+  m_fontSize: 34
+  m_fontSizeBase: 36
+  m_fontWeight: 400
+  m_enableAutoSizing: 1
+  m_fontSizeMin: 22
+  m_fontSizeMax: 30
+  m_fontStyle: 0
+  m_HorizontalAlignment: 2
+  m_VerticalAlignment: 512
+  m_textAlignment: 65535
+  m_characterSpacing: 0
+  m_characterHorizontalScale: 1
+  m_wordSpacing: 0
+  m_lineSpacing: 0
+  m_lineSpacingMax: 0
+  m_paragraphSpacing: 0
+  m_charWidthMaxAdj: 0
+  m_TextWrappingMode: 1
+  m_wordWrappingRatios: 0.4
+  m_overflowMode: 0
+  m_linkedTextComponent: {fileID: 0}
+  parentLinkedComponent: {fileID: 0}
+  m_enableKerning: 0
+  m_ActiveFontFeatures: 6e72656bu
+  m_enableExtraPadding: 0
+  checkPaddingRequired: 0
+  m_isRichText: 1
+  m_EmojiFallbackSupport: 1
+  m_parseCtrlCharacters: 1
+  m_isOrthographic: 1
+  m_isCullingEnabled: 0
+  m_horizontalMapping: 0
+  m_verticalMapping: 0
+  m_uvLineOffset: 0
+  m_geometrySortingOrder: 0
+  m_IsTextObjectScaleStatic: 0
+  m_VertexBufferAutoSizeReduction: 0
+  m_useMaxVisibleDescender: 1
+  m_pageToDisplay: 1
+  m_margin: {x: 0, y: 0, z: 0, w: 0}
+  m_isUsingLegacyAnimationComponent: 0
+  m_isVolumetricText: 0
+  m_hasFontAssetChanged: 0
+  m_baseMaterial: {fileID: 0}
+  m_maskOffset: {x: 0, y: 0, z: 0, w: 0}
+--- !u!222 &674577470
+CanvasRenderer:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 674577468}
+  m_CullTransparentMesh: 1
+--- !u!224 &674577471
+RectTransform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 674577468}
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 973140442}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+  m_AnchorMin: {x: 0, y: 0}
+  m_AnchorMax: {x: 1, y: 1}
+  m_AnchoredPosition: {x: 0, y: 0}
+  m_SizeDelta: {x: -52, y: -16}
+  m_Pivot: {x: 0.5, y: 0.5}
 --- !u!1 &676839534
 GameObject:
   m_ObjectHideFlags: 0
@@ -39052,6 +39265,114 @@ Transform:
   - {fileID: 1780606239}
   m_Father: {fileID: 455116548}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!1 &973140440
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 973140442}
+  - component: {fileID: 973140445}
+  - component: {fileID: 973140444}
+  - component: {fileID: 973140443}
+  - component: {fileID: 973140441}
+  m_Layer: 5
+  m_Name: Parcours Sous-titres
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!114 &973140441
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 973140440}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 77c0197bc774d9c469a71b8fc3ff43b4, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::SousTitres
+  texte: {fileID: 674577469}
+  dureeFondu: 0.2
+--- !u!224 &973140442
+RectTransform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 973140440}
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 1.3}
+  m_LocalScale: {x: 0.0008, y: 0.0008, z: 0.0008}
+  m_ConstrainProportionsScale: 0
+  m_Children:
+  - {fileID: 427711658}
+  - {fileID: 674577471}
+  m_Father: {fileID: 1792798126}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+  m_AnchorMin: {x: 0.5, y: 0.5}
+  m_AnchorMax: {x: 0.5, y: 0.5}
+  m_AnchoredPosition: {x: 0, y: 1.1}
+  m_SizeDelta: {x: 1060, y: 96}
+  m_Pivot: {x: 0.5, y: 0.5}
+--- !u!114 &973140443
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 973140440}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 2bfd2529a70ee6b46a6ebe579626d7be, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::PanneauSuivi
+  tete: {fileID: 862145681}
+  distance: 1.3
+  sousLesYeux: 0.655
+  angleRecalage: 25
+  douceur: 4
+--- !u!225 &973140444
+CanvasGroup:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 973140440}
+  m_Enabled: 1
+  m_Alpha: 1
+  m_Interactable: 1
+  m_BlocksRaycasts: 0
+  m_IgnoreParentGroups: 0
+--- !u!223 &973140445
+Canvas:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 973140440}
+  m_Enabled: 1
+  serializedVersion: 3
+  m_RenderMode: 2
+  m_Camera: {fileID: 0}
+  m_PlaneDistance: 100
+  m_PixelPerfect: 0
+  m_ReceivesEvents: 1
+  m_OverrideSorting: 0
+  m_OverridePixelPerfect: 0
+  m_SortingBucketNormalizedSize: 0
+  m_VertexColorAlwaysGammaSpace: 0
+  m_UseReflectionProbes: 0
+  m_AdditionalShaderChannelsFlag: 0
+  m_UpdateRectTransformForStandalone: 0
+  m_SortingLayerID: 0
+  m_SortingOrder: 21
+  m_TargetDisplay: 0
 --- !u!1001 &973800657
 PrefabInstance:
   m_ObjectHideFlags: 0
@@ -49659,7 +49980,8 @@ MonoBehaviour:
   identifiant: tortue
   nom: Tortue marine
   information: "Les tortues confondent parfois les sacs en plastique avec des m\xE9duses, leur nourriture."
-  voix: {fileID: 0}
+  voix: {fileID: 8300000, guid: bfa4825da587b5d499780bc85bb98624, type: 3}
+  sousTitre: "La tortue. Elle confond parfois le plastique avec des m\xE9duses."
   rendus:
   - {fileID: 1647509882}
   - {fileID: 2145969190}
@@ -50176,15 +50498,20 @@ MonoBehaviour:
   sonFin: {fileID: 8300000, guid: 7878402ff4a63894c9134865c27ea4c1, type: 3}
   volumeInterface: 0.45
   sourceVoix: {fileID: 1813182955}
-  voixAccueil: {fileID: 0}
-  voixBoule: {fileID: 0}
-  voixLanterne: {fileID: 0}
-  voixPlonger: {fileID: 0}
-  voixDecouvrir: {fileID: 0}
-  voixRemonter: {fileID: 0}
-  voixRemonterAvant: {fileID: 0}
-  voixFin: {fileID: 0}
+  voixAccueil: {fileID: 8300000, guid: 8f4fc094419ed6b4d93e64037c6f0324, type: 3}
+  voixBoule: {fileID: 8300000, guid: 9eee1e990129c2946a2006c65b097d0a, type: 3}
+  voixLanterne: {fileID: 8300000, guid: 3a1740944a5963e4dac35e5c81fdaf8b, type: 3}
+  voixPlonger: {fileID: 8300000, guid: 51981a059c1c399498bbf3648ddb9bc3, type: 3}
+  voixDecouvrir: {fileID: 8300000, guid: 2b501e80b95d525458a6503ae378c0f6, type: 3}
+  voixRemonter: {fileID: 8300000, guid: b5c8d0aa5bae50f4a886b9670bea51fc, type: 3}
+  voixRemonterAvant: {fileID: 8300000, guid: d0a40462c2324a641a3d1cdf9bb27b31, type: 3}
+  voixFin: {fileID: 8300000, guid: 74d0c9b440f6b044a8e567e24ffd48c7, type: 3}
   voixAvecAide: 1
+  sousTitres: {fileID: 973140441}
+  delaiVoixAccueil: 1
+  delaiVoixEtape: 0.6
+  delaiVoixBouleLachee: 2.5
+  pauseEntreVoix: 0.3
   vibrationPose: 0.7
   dureeVibrationPose: 0.25
   vibrationDecouverte: 0.35
@@ -52128,6 +52455,9 @@ PrefabInstance:
     - targetCorrespondingSourceObject: {fileID: 1717954561962503726, guid: f6336ac4ac8b4d34bc5072418cdc62a0, type: 3}
       insertIndex: -1
       addedObject: {fileID: 632742065}
+    - targetCorrespondingSourceObject: {fileID: 1717954561962503726, guid: f6336ac4ac8b4d34bc5072418cdc62a0, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 973140442}
     - targetCorrespondingSourceObject: {fileID: 1767192434, guid: f6336ac4ac8b4d34bc5072418cdc62a0, type: 3}
       insertIndex: -1
       addedObject: {fileID: 2089924719}
@@ -61408,7 +61738,8 @@ MonoBehaviour:
   identifiant: poulpe
   nom: Poulpe
   information: "Le poulpe a trois c\u0153urs et du sang bleu."
-  voix: {fileID: 0}
+  voix: {fileID: 8300000, guid: d9f314b96525dcd4cb1e1bde2bfe7611, type: 3}
+  sousTitre: "La pieuvre. Elle a trois c\u0153urs."
   rendus:
   - {fileID: 1103274427}
 --- !u!4 &1500680211
@@ -90567,7 +90898,8 @@ MonoBehaviour:
   identifiant: meduse
   nom: "M\xE9duse"
   information: "Les m\xE9duses n'ont pas de cerveau : leur corps est fait d'eau \xE0 plus de 95 %."
-  voix: {fileID: 0}
+  voix: {fileID: 8300000, guid: 91f66cbf5f95ff14bb8ce4f21ec0f875, type: 3}
+  sousTitre: "La m\xE9duse. Elle n'a pas de cerveau."
   rendus:
   - {fileID: 1284916908}
   - {fileID: 634323273}
