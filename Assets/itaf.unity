@@ -7764,7 +7764,7 @@ MonoBehaviour:
   m_OnCullStateChanged:
     m_PersistentCalls:
       m_Calls: []
-  m_text: "Le phare s'est \xE9teint ! Rends-lui sa lumi\xE8re, puis plonge pour d\xE9couvrir la vie marine et apprendre \xE0 la prot\xE9ger."
+  m_text: "Le phare s'est \xE9teint ! Rendez-lui sa lumi\xE8re, puis plongez pour d\xE9couvrir la vie marine et apprendre \xE0 la prot\xE9ger."
   m_isRightToLeft: 0
   m_fontAsset: {fileID: 11400000, guid: 8f586378b4e144a9851e7b34d9b748ee, type: 2}
   m_sharedMaterial: {fileID: 2180264, guid: 8f586378b4e144a9851e7b34d9b748ee, type: 2}
@@ -23559,84 +23559,6 @@ LODGroup:
     - renderer: {fileID: 789268497}
   m_Enabled: 1
   m_GlobalIlluminationLOD: 0
---- !u!1001 &619572428
-PrefabInstance:
-  m_ObjectHideFlags: 0
-  serializedVersion: 2
-  m_Modification:
-    serializedVersion: 3
-    m_TransformParent: {fileID: 1298030176}
-    m_Modifications:
-    - target: {fileID: 8128668236925612103, guid: 69adb951a31145349b3d7d883c746cb2, type: 3}
-      propertyPath: m_Name
-      value: Modele Globe
-      objectReference: {fileID: 0}
-    - target: {fileID: 8128668236925612103, guid: 69adb951a31145349b3d7d883c746cb2, type: 3}
-      propertyPath: m_IsActive
-      value: 0
-      objectReference: {fileID: 0}
-    - target: {fileID: 8897093224900880590, guid: 69adb951a31145349b3d7d883c746cb2, type: 3}
-      propertyPath: m_LocalScale.x
-      value: 0.00118753
-      objectReference: {fileID: 0}
-    - target: {fileID: 8897093224900880590, guid: 69adb951a31145349b3d7d883c746cb2, type: 3}
-      propertyPath: m_LocalScale.y
-      value: 0.00118753
-      objectReference: {fileID: 0}
-    - target: {fileID: 8897093224900880590, guid: 69adb951a31145349b3d7d883c746cb2, type: 3}
-      propertyPath: m_LocalScale.z
-      value: 0.00118753
-      objectReference: {fileID: 0}
-    - target: {fileID: 8897093224900880590, guid: 69adb951a31145349b3d7d883c746cb2, type: 3}
-      propertyPath: m_LocalPosition.x
-      value: -0
-      objectReference: {fileID: 0}
-    - target: {fileID: 8897093224900880590, guid: 69adb951a31145349b3d7d883c746cb2, type: 3}
-      propertyPath: m_LocalPosition.y
-      value: 0.0010605431
-      objectReference: {fileID: 0}
-    - target: {fileID: 8897093224900880590, guid: 69adb951a31145349b3d7d883c746cb2, type: 3}
-      propertyPath: m_LocalPosition.z
-      value: 0.0002853399
-      objectReference: {fileID: 0}
-    - target: {fileID: 8897093224900880590, guid: 69adb951a31145349b3d7d883c746cb2, type: 3}
-      propertyPath: m_LocalRotation.w
-      value: 1
-      objectReference: {fileID: 0}
-    - target: {fileID: 8897093224900880590, guid: 69adb951a31145349b3d7d883c746cb2, type: 3}
-      propertyPath: m_LocalRotation.x
-      value: 0
-      objectReference: {fileID: 0}
-    - target: {fileID: 8897093224900880590, guid: 69adb951a31145349b3d7d883c746cb2, type: 3}
-      propertyPath: m_LocalRotation.y
-      value: 0
-      objectReference: {fileID: 0}
-    - target: {fileID: 8897093224900880590, guid: 69adb951a31145349b3d7d883c746cb2, type: 3}
-      propertyPath: m_LocalRotation.z
-      value: 0
-      objectReference: {fileID: 0}
-    - target: {fileID: 8897093224900880590, guid: 69adb951a31145349b3d7d883c746cb2, type: 3}
-      propertyPath: m_LocalEulerAnglesHint.x
-      value: 0
-      objectReference: {fileID: 0}
-    - target: {fileID: 8897093224900880590, guid: 69adb951a31145349b3d7d883c746cb2, type: 3}
-      propertyPath: m_LocalEulerAnglesHint.y
-      value: 0
-      objectReference: {fileID: 0}
-    - target: {fileID: 8897093224900880590, guid: 69adb951a31145349b3d7d883c746cb2, type: 3}
-      propertyPath: m_LocalEulerAnglesHint.z
-      value: 0
-      objectReference: {fileID: 0}
-    m_RemovedComponents: []
-    m_RemovedGameObjects: []
-    m_AddedGameObjects: []
-    m_AddedComponents: []
-  m_SourcePrefab: {fileID: -5645937942226959685, guid: 69adb951a31145349b3d7d883c746cb2, type: 3}
---- !u!4 &619572429 stripped
-Transform:
-  m_CorrespondingSourceObject: {fileID: 8897093224900880590, guid: 69adb951a31145349b3d7d883c746cb2, type: 3}
-  m_PrefabInstance: {fileID: 619572428}
-  m_PrefabAsset: {fileID: 0}
 --- !u!1 &621317697
 GameObject:
   m_ObjectHideFlags: 0
@@ -25551,7 +25473,7 @@ MonoBehaviour:
   m_OnCullStateChanged:
     m_PersistentCalls:
       m_Calls: []
-  m_text: "Gr\xE2ce \xE0 toi, le phare brille \xE0 nouveau. Tu as rencontr\xE9 le requin, la tortue, la m\xE9duse et le poulpe."
+  m_text: "Gr\xE2ce \xE0 vous, le phare brille \xE0 nouveau. Vous avez rencontr\xE9 le requin, la tortue, la m\xE9duse et la pieuvre."
   m_isRightToLeft: 0
   m_fontAsset: {fileID: 11400000, guid: 8f586378b4e144a9851e7b34d9b748ee, type: 2}
   m_sharedMaterial: {fileID: 2180264, guid: 8f586378b4e144a9851e7b34d9b748ee, type: 2}
@@ -26490,7 +26412,7 @@ MonoBehaviour:
   m_faceColor:
     serializedVersion: 2
     rgba: 4294967295
-  m_fontSize: 34
+  m_fontSize: 30
   m_fontSizeBase: 36
   m_fontWeight: 400
   m_enableAutoSizing: 1
@@ -50218,7 +50140,6 @@ Transform:
   - {fileID: 1412647139}
   - {fileID: 865158102}
   - {fileID: 775764737}
-  - {fileID: 619572429}
   - {fileID: 2104438149}
   - {fileID: 1428053718}
   m_Father: {fileID: 0}
@@ -61736,8 +61657,8 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::AnimalDecouverte
   identifiant: poulpe
-  nom: Poulpe
-  information: "Le poulpe a trois c\u0153urs et du sang bleu."
+  nom: Pieuvre
+  information: "La pieuvre a trois c\u0153urs et du sang bleu."
   voix: {fileID: 8300000, guid: d9f314b96525dcd4cb1e1bde2bfe7611, type: 3}
   sousTitre: "La pieuvre. Elle a trois c\u0153urs."
   rendus:
@@ -74326,7 +74247,7 @@ MonoBehaviour:
   m_OnCullStateChanged:
     m_PersistentCalls:
       m_Calls: []
-  m_text: OCEAN EXPLORER
+  m_text: BleuOceanVR
   m_isRightToLeft: 0
   m_fontAsset: {fileID: 11400000, guid: 8f586378b4e144a9851e7b34d9b748ee, type: 2}
   m_sharedMaterial: {fileID: 2180264, guid: 8f586378b4e144a9851e7b34d9b748ee, type: 2}
@@ -86288,7 +86209,7 @@ MonoBehaviour:
   m_OnCullStateChanged:
     m_PersistentCalls:
       m_Calls: []
-  m_text: "<b>Attraper</b> : approche la main et serre la poign\xE9e (grip)\n<b>Viser / appuyer</b> : rayon de la manette + g\xE2chette\n<b>Se d\xE9placer</b> : joystick gauche     <b>Tourner</b> : joystick droit\n<b>Sous l'eau</b> : joystick droit haut / bas pour monter ou descendre"
+  m_text: "<b>Attraper</b> : visez avec le rayon et serrez la poign\xE9e (grip)\n<b>Viser / appuyer</b> : rayon de la manette + g\xE2chette\n<b>Se d\xE9placer</b> : joystick gauche     <b>Tourner</b> : joystick droit\n<b>Sous l'eau</b> : joystick droit haut / bas pour monter ou descendre"
   m_isRightToLeft: 0
   m_fontAsset: {fileID: 11400000, guid: 8f586378b4e144a9851e7b34d9b748ee, type: 2}
   m_sharedMaterial: {fileID: 2180264, guid: 8f586378b4e144a9851e7b34d9b748ee, type: 2}
@@ -88229,7 +88150,7 @@ MonoBehaviour:
   m_OnCullStateChanged:
     m_PersistentCalls:
       m_Calls: []
-  m_text: "Gr\xE2ce \xE0 toi, le phare brille \xE0 nouveau. Tu as rencontr\xE9 le requin, la tortue, la m\xE9duse et le poulpe."
+  m_text: "Gr\xE2ce \xE0 vous, le phare brille \xE0 nouveau. Vous avez rencontr\xE9 le requin, la tortue, la m\xE9duse et la pieuvre."
   m_isRightToLeft: 0
   m_fontAsset: {fileID: 11400000, guid: 8f586378b4e144a9851e7b34d9b748ee, type: 2}
   m_sharedMaterial: {fileID: 2180264, guid: 8f586378b4e144a9851e7b34d9b748ee, type: 2}
@@ -88562,7 +88483,7 @@ MonoBehaviour:
   m_OnCullStateChanged:
     m_PersistentCalls:
       m_Calls: []
-  m_text: "Ne laisse jamais de d\xE9chets sur la plage, et ramasse ceux que tu vois : un sac en moins, c'est une tortue sauv\xE9e."
+  m_text: "Ne laissez jamais de d\xE9chets sur la plage, et ramassez ceux que vous voyez : un sac en moins, c'est une tortue sauv\xE9e."
   m_isRightToLeft: 0
   m_fontAsset: {fileID: 11400000, guid: 8f586378b4e144a9851e7b34d9b748ee, type: 2}
   m_sharedMaterial: {fileID: 2180264, guid: 8f586378b4e144a9851e7b34d9b748ee, type: 2}
@@ -90442,7 +90363,7 @@ MonoBehaviour:
   m_OnCullStateChanged:
     m_PersistentCalls:
       m_Calls: []
-  m_text: "Ne laisse jamais de d\xE9chets sur la plage, et ramasse ceux que tu vois : un sac en moins, c'est une tortue sauv\xE9e."
+  m_text: "Ne laissez jamais de d\xE9chets sur la plage, et ramassez ceux que vous voyez : un sac en moins, c'est une tortue sauv\xE9e."
   m_isRightToLeft: 0
   m_fontAsset: {fileID: 11400000, guid: 8f586378b4e144a9851e7b34d9b748ee, type: 2}
   m_sharedMaterial: {fileID: 2180264, guid: 8f586378b4e144a9851e7b34d9b748ee, type: 2}

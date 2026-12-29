@@ -11,7 +11,7 @@ using UnityEngine.XR.Interaction.Toolkit.Inputs.Haptics;
 using TMPro;
 
 /// <summary>
-/// Expérience guidée : « Le phare s'est éteint. Rends-lui sa lumière, puis plonge pour découvrir la vie marine. »
+/// Expérience guidée : « Le phare s'est éteint. Rendez-lui sa lumière, puis plongez pour découvrir la vie marine. »
 /// 1. Accueil sur le ponton (titre, bouton Commencer, commandes).
 /// 2. Attraper la boule, 3. la poser dans la lanterne (le phare se rallume).
 /// 4. Plonger et découvrir 4 animaux en les visant avec le rayon de la manette.
@@ -129,12 +129,12 @@ public class GuideParcours : MonoBehaviour
     {
         switch (e)
         {
-            case Etape.Boule: return "Attrape la boule de lumière sur le ponton.";
-            case Etape.Lanterne: return "Pose la boule dans la lanterne, en haut du phare.";
-            case Etape.Plonger: return trouves > 0 ? $"Replonge : il reste {total - trouves} animaux à découvrir." : "Le phare brille ! Plonge pour découvrir la vie marine.";
-            case Etape.Decouvrir: return $"Vise les animaux avec ton rayon pour les découvrir ({trouves}/{total}).";
-            case Etape.Remonter: return "Bravo, tu connais les 4 animaux ! Remonte à la surface.";
-            case Etape.RemonterAvant: return "Remonte d'abord : le phare doit retrouver sa lumière.";
+            case Etape.Boule: return "Attrapez la boule lumineuse qui flotte sur l'eau.";
+            case Etape.Lanterne: return "Posez la boule dans la lanterne, au sommet du phare.";
+            case Etape.Plonger: return trouves > 0 ? $"Replongez : il reste {total - trouves} {(total - trouves > 1 ? "animaux" : "animal")} à découvrir." : "Le phare brille ! Plongez pour découvrir la vie marine.";
+            case Etape.Decouvrir: return $"Visez les animaux avec votre rayon pour les découvrir ({trouves}/{total}).";
+            case Etape.Remonter: return "Les 4 animaux sont découverts ! Remontez à la surface.";
+            case Etape.RemonterAvant: return "Remontez d'abord : le phare doit retrouver sa lumière.";
             case Etape.Fin: return "Mission accomplie !";
             default: return "";
         }
@@ -144,12 +144,12 @@ public class GuideParcours : MonoBehaviour
     {
         switch (e)
         {
-            case Etape.Boule: return "Approche ta main de la boule et serre la poignée (grip).";
-            case Etape.Lanterne: return "Garde la boule en main et approche-la de la lanterne : elle s'y place toute seule.";
-            case Etape.Plonger: return "Vise la bouée « Plonger » avec le rayon et appuie sur la gâchette.";
-            case Etape.Decouvrir: return "Pointe ta manette vers un animal et garde-le en visée un instant. Suis la balise turquoise.";
-            case Etape.Remonter: return "Vise la bouée « Remonter » et appuie sur la gâchette, ou nage vers le haut.";
-            case Etape.RemonterAvant: return "Vise la bouée « Remonter » et appuie sur la gâchette.";
+            case Etape.Boule: return "Visez la boule avec votre rayon, puis serrez la poignée (grip).";
+            case Etape.Lanterne: return "Gardez la boule en main et approchez-la de la lanterne : elle s'y place toute seule.";
+            case Etape.Plonger: return "Visez la bouée « Plonger » avec votre rayon et appuyez sur la gâchette.";
+            case Etape.Decouvrir: return "Pointez votre manette vers un animal et gardez-le en visée un instant. Suivez la balise turquoise.";
+            case Etape.Remonter: return "Visez la bouée « Remonter » et appuyez sur la gâchette, ou nagez vers le haut.";
+            case Etape.RemonterAvant: return "Visez la bouée « Remonter » et appuyez sur la gâchette.";
             default: return "";
         }
     }
