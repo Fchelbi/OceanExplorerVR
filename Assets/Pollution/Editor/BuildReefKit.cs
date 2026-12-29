@@ -12,6 +12,10 @@ using UnityEngine.Rendering;
 ///                  fish schools, turtle, crab, beach plants, flowers, with their "life" scripts.
 ///   4. Scene     : one "ReefKit" group (ReefKitGroup: change Kit Scale to resize all) with Reef, Life and Beach,
 ///                  placed on the shallow sea floor and on the sand. My old OceanLife groups are switched off.
+///                  The big corals and seaweed are there from the start (grey, dead reef). The small life comes
+///                  back in WAVES as the beach gets cleaner: each anemone, urchin, tube coral, starfish and shell gets
+///                  its own random "Appear At" (see AppearWaves), then fish schools, the turtle and the crabs.
+///   5. Sparkles  : one shared particle system (Sparkles) for the little bursts when life appears.
 /// Run it again to rebuild everything. Undo (scene part) with Cmd + Z.
 /// </summary>
 public static class BuildReefKit
@@ -59,6 +63,22 @@ public static class BuildReefKit
         SetupModels();
         MakePrefabs();
         PlaceInScene();
+        PolishAssets.EnsureSparkles();
+    }
+
+    /// <summary>Waves of life: prefab name start -> health range (0..1) where it appears (random in the range).
+    /// Not in the list = there from the start (big corals, seaweed, mossy rocks, beach plants, flowers).</summary>
+    static readonly (string prefix, float from, float to)[] AppearWaves =
+    {
+        ("Anemone", 0.1f, 0.4f), ("SeaUrchin", 0.15f, 0.45f), ("Coral_Tube", 0.2f, 0.55f),
+        ("Starfish", 0.3f, 0.7f), ("Shell", 0.4f, 0.85f),
+    };
+
+    static float AppearAt(string prefab)
+    {
+        foreach (var w in AppearWaves)
+            if (prefab.StartsWith(w.prefix)) return Random.Range(w.from, w.to);
+        return 0f;
     }
 
     // =========================================================== 1. Materials
@@ -403,6 +423,8 @@ public static class BuildReefKit
             GameObject g = Spawn(schools[i], new Vector3(s.x, y, s.z), life);
             g.GetComponent<ReefLife>().appearAt = appear[i];
             g.GetComponent<FishSchool>().radius = r;
+            PrefabUtility.RecordPrefabInstancePropertyModifications(g.GetComponent<ReefLife>());
+            PrefabUtility.RecordPrefabInstancePropertyModifications(g.GetComponent<FishSchool>());
         }
         if (spots.Count > 0)
         {
@@ -410,6 +432,7 @@ public static class BuildReefKit
             float y = (SpreadReef.FloorY(terrain, s) + waterY) / 2f;
             GameObject turtle = Spawn("Turtle", new Vector3(s.x, y, s.z), life);
             turtle.GetComponent<TurtleSwim>().radius = SafeRadius(terrain, waterY, s, y, 4f);
+            PrefabUtility.RecordPrefabInstancePropertyModifications(turtle.GetComponent<TurtleSwim>());
         }
 
         // ---- Beach: shells, starfish, plants, crabs, flowers near the palms ----
@@ -477,7 +500,8 @@ public static class BuildReefKit
         Selection.activeGameObject = kit;
         Debug.Log($"BuildReefKit: {prefabs.Count} prefabs in {PrefabDir}. Scene: {spots.Count} reef clusters ({items} objects), " +
                   $"3 fish schools + 1 turtle, {beachItems} beach objects near {palms} palms. About {tris} triangles and {draws} draw calls (max, all animals visible). " +
-                  $"Water y = {waterY:F2}. Old OceanLife groups switched off. Save with Cmd + S.");
+                  $"Water y = {waterY:F2}. Old OceanLife groups switched off. " +
+                  "Small life (anemones, urchins, tube corals, starfish, shells) comes back in waves between 10 % and 85 % clean. Save with Cmd + S.");
     }
 
     static int Tris(Mesh m) { int n = 0; for (int i = 0; i < m.subMeshCount; i++) n += (int)m.GetIndexCount(i) / 3; return n; }
@@ -505,6 +529,12 @@ public static class BuildReefKit
         GameObject go = Spawn(prefab, p, parent);
         go.transform.rotation = Quaternion.Euler(0f, Random.Range(0f, 360f), 0f);
         go.transform.localScale = Vector3.one * Random.Range(minScale, maxScale);
+        float at = AppearAt(prefab);
+        if (at > 0f && go.TryGetComponent(out ReefLife life))
+        {
+            life.appearAt = at;                                            // comes back with the waves
+            PrefabUtility.RecordPrefabInstancePropertyModifications(life); // keep it in the saved scene
+        }
         return true;
     }
 

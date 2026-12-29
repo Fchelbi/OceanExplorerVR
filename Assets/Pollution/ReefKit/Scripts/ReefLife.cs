@@ -6,8 +6,8 @@ using UnityEngine;
 /// (ReefHealth.Current.ShownHealth: 0 = polluted, 1 = all trash sorted) and:
 ///   - color : grey when polluted -> its real, bright colors when clean;
 ///   - grow  : a bit smaller when polluted (Dead Size), normal size when clean;
-///   - appear: hidden until the health reaches "Appear At" (fish, turtle), or until the beach is clean (crabs),
-///             then it grows in smoothly.
+///   - appear: hidden until the health reaches "Appear At" (anemones, starfish, shells, fish, turtle), or until
+///             the beach is clean (crabs), then it grows in smoothly with a few sparkles.
 /// Optimization: the health is the same for the whole scene, so all objects of one color SHARE one runtime
 /// material (updated once per frame), instead of one copy per object. Fewer materials = cheaper for the Quest.
 /// With no ReefHealth in the scene (for example my teammate's scene), everything is healthy and visible.
@@ -33,6 +33,7 @@ public class ReefLife : MonoBehaviour
     public float appearTime = 2f;
 
     static readonly Color DeadColor = new Color(0.32f, 0.32f, 0.30f);
+    static readonly Color AppearSparkle = new Color(0.6f, 1f, 0.9f);
     static readonly int BaseColor = Shader.PropertyToID("_BaseColor");
     static readonly int EmissionColor = Shader.PropertyToID("_EmissionColor");
 
@@ -116,7 +117,11 @@ public class ReefLife : MonoBehaviour
         {
             bool ready = appearWhenBeachClean ? BeachClean : h >= appearAt;
             if (!ready) return;
-            if (appear == 0f) SetVisible(true);
+            if (appear == 0f)
+            {
+                SetVisible(true);
+                Sparkles.Burst(transform.position + Vector3.up * 0.15f, AppearSparkle, 12, 0.5f, 0.05f);   // "it comes back!"
+            }
             appear = Mathf.MoveTowards(appear, 1f, Time.deltaTime / Mathf.Max(appearTime, 0.01f));
             lastHealth = -1f;                               // apply the size below
         }
