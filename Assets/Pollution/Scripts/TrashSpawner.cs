@@ -33,6 +33,9 @@ public class TrashSpawner : MonoBehaviour
     // The trash this spawner put on the beach (an entry becomes null when the trash is sorted = destroyed).
     private readonly List<GameObject> spawned = new List<GameObject>();
 
+    /// <summary>The beach trash (an entry is null once sorted). Read by ObjectiveMarker.</summary>
+    public IReadOnlyList<GameObject> Spawned => spawned;
+
     /// <summary>How many pieces of beach trash were spawned.</summary>
     public int SpawnedCount => spawned.Count;
 

@@ -159,6 +159,12 @@ public class PollutionAudio : MonoBehaviour
         if (clip != null && effectsSource != null) effectsSource.PlayOneShot(clip);
     }
 
+    /// <summary>True while the guide is speaking (IdleHint waits for silence).</summary>
+    public bool IsSpeaking => voiceSource != null && voiceSource.isPlaying;
+
+    /// <summary>Plays a voice line from another script (hints, turtle), with the same ducking of the ambient.</summary>
+    public void SayLine(AudioClip line) => Say(line, important: true);
+
     /// <summary>Plays a voice line. Not important = only if the guide is not already speaking.</summary>
     void Say(AudioClip line, bool important)
     {

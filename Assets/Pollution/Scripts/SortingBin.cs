@@ -8,6 +8,8 @@ public class SortingBin : MonoBehaviour
     public event System.Action<bool, string> SortedHere;
 
     [SerializeField] private string acceptedTag;
+    /// <summary>The trash tag this bin accepts (Plastic, Glass or Metal).</summary>
+    public string AcceptedTag => acceptedTag;
 
     void OnTriggerEnter(Collider other)
     {

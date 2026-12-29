@@ -46,6 +46,8 @@ public class GuidedPath : MonoBehaviour
     public float goodSortDuration = 0.25f;
 
     private int step = 1;
+    /// <summary>Current step: 0 detector, 1 beach, 2 boat, 3 dive. Read by ObjectiveMarker and IdleHint.</summary>
+    public int Step => step;
     private int score, goodSorts, wrongSorts;
     private float startTime, endTime = -1f, lastWrong = -999f;
     private readonly HashSet<GrabLogger> trashInBoatBins = new HashSet<GrabLogger>();
@@ -144,7 +146,7 @@ public class GuidedPath : MonoBehaviour
         else if (step == 2)
             counterText.text = $"Déchets : {CountFilledSockets()} / {boatSockets}";
         else
-            counterText.text = "Appuie sur le bouton vert !";
+            counterText.text = "Appuie sur le bouton rouge !";
     }
 
     int CountFilledSockets()
@@ -183,7 +185,7 @@ public class GuidedPath : MonoBehaviour
             $"Score : {score}\n" +
             $"Temps : {(int)seconds / 60:00}:{(int)seconds % 60:00}\n" +
             $"Bons tris : {goodSorts}   Erreurs : {wrongSorts}\n\n" +
-            (reefPercent >= 100 ? "Appuie sur le bouton vert pour plonger !"
+            (reefPercent >= 100 ? "Appuie sur le bouton rouge pour plonger !"
                                 : "Trie le dernier déchet du bateau pour sauver tout le récif.");
     }
 }
