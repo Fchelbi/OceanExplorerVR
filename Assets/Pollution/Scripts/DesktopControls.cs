@@ -204,7 +204,19 @@ public class DesktopControls : MonoBehaviour
         {
             Vector3 to = d.transform.position - eye.position;
             float angle = Vector3.Angle(eye.forward, to);
-            if (to.magnitude <= reach && angle <= grabAngle && angle + to.magnitude * 2f < bestScore) best = d.gameObject;
+            if (to.magnitude <= reach && angle <= grabAngle && angle + to.magnitude * 2f < bestScore)
+            {
+                best = d.gameObject;
+                bestScore = angle + to.magnitude * 2f;
+            }
+        }
+        // The fishing net of the trapped turtle (bonus): G frees the turtle.
+        TurtleRescue turtle = TurtleRescue.Instance;
+        if (turtle != null && !turtle.Saved && turtle.net != null)
+        {
+            Vector3 to = turtle.net.transform.position - eye.position;
+            float angle = Vector3.Angle(eye.forward, to);
+            if (to.magnitude <= reach && angle <= grabAngle * 1.5f && angle + to.magnitude * 2f < bestScore) best = turtle.net.gameObject;
         }
         return best;
     }
@@ -212,6 +224,12 @@ public class DesktopControls : MonoBehaviour
     void Grab(GameObject trash)
     {
         if (trash.TryGetComponent(out DetectorDevice detector)) { detector.TakeDesktop(head.transform); target = null; return; }
+        if (TurtleRescue.Instance != null && TurtleRescue.Instance.net != null && trash == TurtleRescue.Instance.net.gameObject)
+        {
+            TurtleRescue.Instance.FreeDesktop();
+            target = null;
+            return;
+        }
         if (!trash.TryGetComponent(out carried)) return;
         carriedObject = trash;
         carriedGrab = trash.GetComponent<XRGrabInteractable>();
@@ -283,6 +301,8 @@ public class DesktopControls : MonoBehaviour
 
         string hint = carried != null ? "Relâche G pour lancer"
                     : target != null && target.GetComponent<DetectorDevice>() != null ? "G : prendre le détecteur"
+                    : target != null && TurtleRescue.Instance != null && TurtleRescue.Instance.net != null
+                      && target == TurtleRescue.Instance.net.gameObject ? "G : libérer la tortue"
                     : target != null ? $"G : prendre ({French(target.tag)})" : null;
         if (hint != null)
             GUI.Box(new Rect(Screen.width / 2f - 110, Screen.height / 2f + 24, 220, 24), hint, smallStyle);

@@ -34,6 +34,7 @@ public class IdleHint : MonoBehaviour
         DesktopControls.Grabbed += OnDesktopGrabbed;
         DetectorDevice.PickedUp += Progress;
         AssemblyStatus.Completed += Progress;
+        TurtleRescue.Rescued += Progress;
     }
 
     void OnDisable()
@@ -43,6 +44,7 @@ public class IdleHint : MonoBehaviour
         DesktopControls.Grabbed -= OnDesktopGrabbed;
         DetectorDevice.PickedUp -= Progress;
         AssemblyStatus.Completed -= Progress;
+        TurtleRescue.Rescued -= Progress;
     }
 
     void Start()

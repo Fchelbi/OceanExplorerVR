@@ -46,6 +46,9 @@ public class GuidedPath : MonoBehaviour
     public float goodSortDuration = 0.25f;
 
     private int step = 1;
+    private bool turtleSaved;
+    [Tooltip("Bonus points for freeing the turtle from the fishing net.")]
+    public int pointsTurtle = 50;
     /// <summary>Current step: 0 detector, 1 beach, 2 boat, 3 dive. Read by ObjectiveMarker and IdleHint.</summary>
     public int Step => step;
     private int score, goodSorts, wrongSorts;
@@ -60,6 +63,7 @@ public class GuidedPath : MonoBehaviour
         SortingBin.Sorted += OnSorted;
         GrabLogger.Grabbed += OnGrabbed;
         AssemblyStatus.Completed += OnCompleted;
+        TurtleRescue.Rescued += OnTurtleRescued;
     }
 
     void OnDisable()
@@ -67,6 +71,7 @@ public class GuidedPath : MonoBehaviour
         SortingBin.Sorted -= OnSorted;
         GrabLogger.Grabbed -= OnGrabbed;
         AssemblyStatus.Completed -= OnCompleted;
+        TurtleRescue.Rescued -= OnTurtleRescued;
     }
 
     void Start()
@@ -121,6 +126,13 @@ public class GuidedPath : MonoBehaviour
             wrongSorts++;
             score = Mathf.Max(0, score + pointsWrongSort);
         }
+    }
+
+    void OnTurtleRescued()
+    {
+        if (turtleSaved) return;
+        turtleSaved = true;
+        score += pointsTurtle;
     }
 
     void OnCompleted()
@@ -180,11 +192,15 @@ public class GuidedPath : MonoBehaviour
         int reefPercent = reef != null ? Mathf.RoundToInt(reef.Health * 100f) : 100;
         float seconds = (endTime > 0f ? endTime : Time.time) - startTime;
         string title = reefPercent >= 100 ? "Récif sauvé : 100 %" : $"Récif : {reefPercent} %";
+        string bonus = turtleSaved ? $"<color=#5BE37A>Bonus : tortue sauvée ! +{pointsTurtle}</color>\n"
+                     : TurtleRescue.Instance != null ? "<color=#AAAAAA>Bonus : une tortue attend de l'aide près du rivage...</color>\n"
+                     : "";
         finalText.text =
             $"<size=140%><b>{title}</b></size>\n\n" +
             $"Score : {score}\n" +
             $"Temps : {(int)seconds / 60:00}:{(int)seconds % 60:00}\n" +
-            $"Bons tris : {goodSorts}   Erreurs : {wrongSorts}\n\n" +
+            $"Bons tris : {goodSorts}   Erreurs : {wrongSorts}\n" +
+            bonus + "\n" +
             (reefPercent >= 100 ? "Appuie sur le bouton rouge pour plonger !"
                                 : "Trie le dernier déchet du bateau pour sauver tout le récif.");
     }
