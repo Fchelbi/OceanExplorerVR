@@ -130,6 +130,9 @@ def teleport_pad():
     # Chevron to the front (-Y): you will look this way after the teleport.
     b.flat([(0, -0.3), (0.16, -0.08), (0.1, -0.08), (0, -0.2), (-0.1, -0.08), (-0.16, -0.08)], 0.014)
     b.obj('Pad', ['GD_Teleport'])
+    front = bpy.data.objects.new('Front', None)            # marker: Unity turns the chevron to the view direction
+    bpy.context.scene.collection.objects.link(front)
+    front.location = (0, -0.3, 0.014)
     export('TeleportPad')
 
 
