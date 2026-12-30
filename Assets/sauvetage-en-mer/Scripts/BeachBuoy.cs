@@ -44,7 +44,10 @@ public class BeachBuoy : MonoBehaviour, IXRSelectFilter, IXRHoverFilter
     void Update()
     {
         if (!picked && !IsNear() && VRControls.Instance != null && VRControls.Instance.PullPressed)
+        {
             GameManager.Instance.ShowMessage("Trop loin ! Téléporte-toi près de la bouée.");
+            VoiceGuide.Play(VoiceGuide.TooFarBuoy, interrupt: false);
+        }
     }
 
     void LateUpdate()

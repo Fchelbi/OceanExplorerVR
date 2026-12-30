@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.EventSystems;
 
 public class RescueTool : MonoBehaviour
 {
@@ -23,15 +24,41 @@ public class RescueTool : MonoBehaviour
 
     public List<Victim> onBoard = new List<Victim>();
     RescueBuoy currentBuoy;
+    float enabledTime;
+    bool pendingGrabHint;
+
+    void OnEnable()
+    {
+        // Ignore le clic qui a servi à choisir le véhicule
+        enabledTime = Time.unscaledTime;
+        pendingGrabHint = false;
+    }
 
     void Update()
     {
+        if (GameManager.Instance == null || !GameManager.Instance.IsPlaying)
+        {
+            pendingGrabHint = false;
+            return;
+        }
+
+        if (pendingGrabHint)
+        {
+            pendingGrabHint = false;
+            ShowGrabHint();
+        }
+
+        if (Time.unscaledTime - enabledTime < 0.25f) return;
+
         bool throwNow = false;
         bool pullNow = false;
         bool gripNow = false;
 
+        // Ne déclenche pas de consigne bouée quand le joueur clique sur un bouton UI
+        bool overUI = EventSystem.current != null && EventSystem.current.IsPointerOverGameObject();
+
         // Gâchette droite = lancer la bouée. La victime se prend avec le rayon + grip (G), voir Victim.cs
-        if (VRControls.Instance != null)
+        if (!overUI && VRControls.Instance != null)
         {
             throwNow = VRControls.Instance.ThrowPressed;
             gripNow = VRControls.Instance.PullPressed;
@@ -44,7 +71,8 @@ public class RescueTool : MonoBehaviour
         }
 
         if (throwNow) ThrowBuoy();
-        if (gripNow) ShowGrabHint();
+        // Diffère l'aide d'une frame : laisse à Victim.OnRayGrab le temps de passer en Held
+        if (gripNow) pendingGrabHint = true;
         if (pullNow) PullVictim();
 
         // La bouée quitte le bord quand on la lance, et revient quand la victime est embarquée
@@ -57,11 +85,13 @@ public class RescueTool : MonoBehaviour
         if (currentBuoy != null && currentBuoy.victim != null)
         {
             GameManager.Instance.ShowMessage("La bouée est accrochée ! Vise la victime avec le rayon et maintiens G (grip).");
+            VoiceGuide.Play(VoiceGuide.BuoyAlreadyHooked, interrupt: false);
             return;
         }
         if (onBoard.Count >= capacity)
         {
             GameManager.Instance.ShowMessage("Véhicule plein ! Retourne à la plage.");
+            VoiceGuide.Play(VoiceGuide.VehicleFull, interrupt: false);
             return;
         }
 
@@ -94,12 +124,19 @@ public class RescueTool : MonoBehaviour
     // Aide affichée si le joueur appuie sur G sans attraper de victime
     void ShowGrabHint()
     {
+        if (GameManager.Instance == null || !GameManager.Instance.IsPlaying) return;
         if (onBoard.Count >= capacity) return;
 
         if (currentBuoy == null || currentBuoy.victim == null)
+        {
             GameManager.Instance.ShowMessage("Lance d'abord la bouée sur une victime (gâchette droite).");
+            VoiceGuide.Play(VoiceGuide.NeedBuoyFirst, interrupt: false);
+        }
         else if (currentBuoy.victim.state == VictimState.OnBuoy)
+        {
             GameManager.Instance.ShowMessage("Vise la victime avec le rayon (à moins de 15 m), puis maintiens G.");
+            VoiceGuide.Play(VoiceGuide.BuoyHooked, interrupt: false);
+        }
     }
 
     // Vrai si la position est au-dessus du véhicule (ou à moins de dropMargin du bord)
@@ -133,6 +170,7 @@ public class RescueTool : MonoBehaviour
         if (currentBuoy == null || currentBuoy.victim == null)
         {
             GameManager.Instance.ShowMessage("Lance d'abord la bouée sur une victime (gâchette droite).");
+            VoiceGuide.Play(VoiceGuide.NeedBuoyFirst, interrupt: false);
             return;
         }
 
@@ -142,6 +180,7 @@ public class RescueTool : MonoBehaviour
         if (Vector3.Distance(transform.position, v.transform.position) > pullRange)
         {
             GameManager.Instance.ShowMessage("Trop loin ! Rapproche-toi de la victime.");
+            VoiceGuide.Play(VoiceGuide.TooFarPull, interrupt: false);
             return;
         }
         v.StartPull(this);
@@ -156,7 +195,14 @@ public class RescueTool : MonoBehaviour
         v.transform.SetParent(seat);
         v.transform.localPosition = new Vector3(0f, 0f, -(onBoard.Count - 1) * 0.5f);
 
-        GameManager.Instance.ShowMessage("Victime à bord (" + onBoard.Count + "/" + capacity + ") ! Retourne à la plage.");
+        bool moreVictims = GameManager.Instance != null
+                        && (GameManager.Instance.SavedVictims + onBoard.Count < GameManager.Instance.TotalVictims);
+        bool canTakeMore = onBoard.Count < capacity && moreVictims;
+
+        GameManager.Instance.ShowMessage(canTakeMore
+            ? "Victime à bord (" + onBoard.Count + "/" + capacity + ") ! Tu peux secourir une autre victime."
+            : "Victime à bord (" + onBoard.Count + "/" + capacity + ") ! Retourne à la plage.");
+        VoiceGuide.Play(canTakeMore ? VoiceGuide.VictimBoardedMore : VoiceGuide.VictimBoarded);
     }
 
     void OnTriggerEnter(Collider other)

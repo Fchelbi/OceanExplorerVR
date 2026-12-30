@@ -32,6 +32,11 @@ public class Victim : MonoBehaviour
     public float standY = 0f;               // Y local debout (pieds sur le point d'ancrage)
     public float standRotY = 0f;            // rotation Y locale du modèle une fois à bord (0 = face à l'avant)
 
+    [Header("Appel à l'aide")]
+    public float helpCallDistance = 24f;    // distance d'approche qui déclenche le cri
+    [Range(0f, 1f)]
+    public float helpCallVolume = 0.95f;
+
     float waterY;                           // Y local du modèle dans l'eau
     Quaternion waterRot;                    // rotation locale du modèle dans l'eau (180)
 
@@ -40,13 +45,31 @@ public class Victim : MonoBehaviour
     float sideSign = 1f;
     float sideDistance = 1.5f;
     float climbTimer;
-    Vector3 climbStartPos;
-    Quaternion climbStartRot;
+    Vector3 climbStartLocal;
+    Vector3 climbMidLocal;
+    Vector3 climbEndLocal;
+    Quaternion climbStartLocalRot;
 
     RescueBuoy buoy;
     RescueTool tool;
     NavMeshAgent agent;
     Collider col;
+    AudioSource helpSource;
+
+    static AudioClip cachedHelpClip;
+    static bool anyVictimCalledForHelp;
+
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    static void ResetHelpStatics()
+    {
+        cachedHelpClip = null;
+        anyVictimCalledForHelp = false;
+    }
+
+    public static void ResetHelpCooldown()
+    {
+        anyVictimCalledForHelp = false;
+    }
 
     XRSimpleInteractable interactable;
     Transform hand;                         // origine du rayon qui tient la victime
@@ -92,6 +115,9 @@ public class Victim : MonoBehaviour
         switch (state)
         {
             case VictimState.Drowning:
+                Bob();
+                TryCallForHelp();
+                break;
             case VictimState.OnBuoy:
                 Bob();
                 break;
@@ -104,6 +130,47 @@ public class Victim : MonoBehaviour
         }
 
         UpdateBuoy();
+    }
+
+    void TryCallForHelp()
+    {
+        // Une seule victime (même s'il y en a 3) appelle à l'aide une seule fois par partie
+        if (anyVictimCalledForHelp || state != VictimState.Drowning) return;
+        if (GameManager.Instance == null || !GameManager.Instance.IsPlaying) return;
+
+        Transform listener = (GameManager.Instance.ActiveTool != null)
+            ? GameManager.Instance.ActiveTool.transform
+            : (Camera.main != null ? Camera.main.transform : null);
+        if (listener == null) return;
+
+        Vector3 d = listener.position - transform.position;
+        d.y = 0f;
+        if (d.magnitude > helpCallDistance) return;
+
+        if (cachedHelpClip == null)
+            cachedHelpClip = Resources.Load<AudioClip>("Voices/victim_help");
+        if (cachedHelpClip == null) return;
+
+        if (cachedHelpClip.loadState == AudioDataLoadState.Unloaded)
+            cachedHelpClip.LoadAudioData();
+
+        if (helpSource == null)
+        {
+            helpSource = gameObject.AddComponent<AudioSource>();
+            helpSource.playOnAwake = false;
+            helpSource.loop = false;
+            helpSource.spatialBlend = 0.75f;
+            helpSource.rolloffMode = AudioRolloffMode.Linear;
+            helpSource.minDistance = 12f;
+            helpSource.maxDistance = 55f;
+            helpSource.ignoreListenerPause = true;
+        }
+
+        anyVictimCalledForHelp = true;
+        helpSource.Stop();
+        helpSource.clip = cachedHelpClip;
+        helpSource.volume = helpCallVolume;
+        helpSource.Play();
     }
 
     void LateUpdate()
@@ -137,6 +204,7 @@ public class Victim : MonoBehaviour
         wasOverVehicle = false;
         state = VictimState.Held;
         GameManager.Instance.ShowMessage("Victime attrapée ! Garde G appuyé et amène-la au-dessus du véhicule.");
+        VoiceGuide.Play(VoiceGuide.VictimGrabbed);
     }
 
     void UpdateHeld()
@@ -150,7 +218,10 @@ public class Victim : MonoBehaviour
         RescueTool vehicle = GameManager.Instance.ActiveTool;
         bool over = vehicle != null && vehicle.IsOverVehicle(p);
         if (over && !wasOverVehicle)
+        {
             GameManager.Instance.ShowMessage("Relâche G pour la déposer à bord.");
+            VoiceGuide.Play(VoiceGuide.OverVehicle);
+        }
         wasOverVehicle = over;
     }
 
@@ -173,7 +244,10 @@ public class Victim : MonoBehaviour
 
         state = VictimState.OnBuoy;         // Bob() la remet au niveau de l'eau
         if (!args.isCanceled && GameManager.Instance != null)
+        {
             GameManager.Instance.ShowMessage("Elle est retombée à l'eau ! Reprends-la avec le rayon et G.");
+            VoiceGuide.Play(VoiceGuide.VictimDropped);
+        }
     }
 
     // Emplacement final de cette victime sur le véhicule
@@ -202,47 +276,59 @@ public class Victim : MonoBehaviour
             StartClimb();
     }
 
-    // Phase 2 : animation enregistrée + déplacement jusqu'au siège
+    // Phase 2 : montée propre et fluide jusqu'au siège (dans l'espace local du véhicule)
     void StartClimb()
     {
         state = VictimState.Climbing;
         climbTimer = 0f;
-        climbStartPos = transform.position;
-        climbStartRot = transform.rotation;
 
         if (climbAnimator != null)
         {
-            climbAnimator.enabled = true;
-            climbAnimator.Play(climbStateName, 0, 0f);
+            climbAnimator.enabled = false;
+            climbAnimator.transform.localPosition = Vector3.zero;
+            climbAnimator.transform.localRotation = Quaternion.identity;
         }
+
+        // Continuité visuelle exacte au moment du lâcher (aucun saut de rotation)
+        Quaternion standLocalRot = Quaternion.Euler(0f, standRotY, 0f);
+        Quaternion worldModelNow = (model != null) ? (transform.rotation * model.localRotation) : transform.rotation;
+        Quaternion rootStartRot = worldModelNow * Quaternion.Inverse(standLocalRot);
+        if (model != null) model.localRotation = standLocalRot;
+        transform.rotation = rootStartRot;
+
+        // Calcul en espace local du véhicule pour rester calé même s'il bouge
+        climbStartLocal = tool.transform.InverseTransformPoint(transform.position);
+        climbEndLocal = tool.transform.InverseTransformPoint(SeatSlot());
+        climbStartLocalRot = Quaternion.Inverse(tool.transform.rotation) * rootStartRot;
+
+        float midX = Mathf.Lerp(climbStartLocal.x, climbEndLocal.x, 0.35f);
+        float midZ = Mathf.Lerp(climbStartLocal.z, climbEndLocal.z, 0.45f);
+        float midY = Mathf.Max(climbStartLocal.y, climbEndLocal.y) + Mathf.Max(0.25f, hopHeight * 0.65f);
+        climbMidLocal = new Vector3(midX, midY, midZ);
     }
 
     void UpdateClimbing()
     {
         if (interactable.enabled) interactable.enabled = false;   // plus attrapable
         climbTimer += Time.deltaTime;
-        float t = Mathf.Clamp01(climbTimer / climbDuration);
-        Vector3 end = SeatSlot();
+        float t = Mathf.Clamp01(climbTimer / Mathf.Max(0.25f, climbDuration));
 
-        // 1) il se hisse d'abord, 2) il avance ensuite au-dessus du pont
-        float up = Mathf.SmoothStep(0f, 1f, t);
-        float forward = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(enterDelay, 1f, t));
+        // Courbe fluide : départ -> au-dessus du bord -> siège exact
+        float e = t * t * (3f - 2f * t);
+        float inv = 1f - e;
+        Vector3 localPos = inv * inv * climbStartLocal
+                         + 2f * inv * e * climbMidLocal
+                         + e * e * climbEndLocal;
+        transform.position = tool.transform.TransformPoint(localPos);
+
+        // Rotation fluide vers l'avant du bateau/jet-ski + léger penchement en avant pendant le passage du bord
+        float lean = Mathf.Sin(t * Mathf.PI) * 18f;
+        Quaternion uprightLocal = Quaternion.Slerp(climbStartLocalRot, Quaternion.identity, e);
+        transform.rotation = tool.transform.rotation * uprightLocal * Quaternion.Euler(lean, 0f, 0f);
+
+        // les pieds sortent de l'eau avant d'atteindre le pont
         float rise = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0f, 0.6f, t));
-
-        Vector3 pos;
-        pos.x = Mathf.Lerp(climbStartPos.x, end.x, forward);
-        pos.z = Mathf.Lerp(climbStartPos.z, end.z, forward);
-        pos.y = Mathf.Lerp(climbStartPos.y, end.y, up) + Mathf.Sin(t * Mathf.PI) * hopHeight;
-        transform.position = pos;
-
-        transform.rotation = Quaternion.Slerp(climbStartRot, tool.transform.rotation, up);
-
-        // les pieds sortent de l'eau avant le passage au-dessus du bord
         SetModelY(Mathf.Lerp(waterY, standY, rise));
-
-        // et il se tourne vers l'avant pendant le saut
-        if (model != null)
-            model.localRotation = Quaternion.Slerp(waterRot, Quaternion.Euler(0f, standRotY, 0f), up);
 
         if (t >= 1f) EndClimb();
     }
@@ -269,10 +355,12 @@ public class Victim : MonoBehaviour
 
     public void GrabBuoy(RescueBuoy b)
     {
+        if (helpSource != null && helpSource.isPlaying) helpSource.Stop();
         buoy = b;
         state = VictimState.OnBuoy;
         interactable.enabled = true;
         GameManager.Instance.ShowMessage("Bouée accrochée ! Vise la victime avec le rayon et maintiens G.");
+        VoiceGuide.Play(VoiceGuide.BuoyHooked);
     }
 
     public void StartPull(RescueTool t)

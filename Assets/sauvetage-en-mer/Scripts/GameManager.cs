@@ -45,11 +45,15 @@ public class GameManager : MonoBehaviour
     const string BuoyHint = "Téléporte-toi (I ou stick droit) près de la bouée, puis maintiens G pour la prendre.";
     RescueTool activeTool;
     public RescueTool ActiveTool => activeTool;   // véhicule choisi (null avant le choix)
+    public bool IsPlaying => playing;
+    public int SavedVictims => savedVictims;
+    public int TotalVictims => totalVictims;
     Transform currentTarget;
 
     void Awake()
     {
         Instance = this;
+        Victim.ResetHelpCooldown();
     }
 
     void Start()
@@ -84,6 +88,7 @@ public class GameManager : MonoBehaviour
         alertText.text = (scenario == 1)
             ? "ALERTE : une personne se noie près de la plage !"
             : "ALERTE : un grand navire est en détresse au large ! Plusieurs personnes sont à l'eau !";
+        VoiceGuide.PlayWithSiren(scenario == 1 ? VoiceGuide.AlertNear : VoiceGuide.AlertFar);
     }
 
     public void OnBuoyPicked()
@@ -93,6 +98,8 @@ public class GameManager : MonoBehaviour
         infoText.text = "";
         choicePanel.SetActive(true);
         ShowMessage("Bouée récupérée ! Relâche G et choisis ton véhicule.");
+        VoiceGuide.StopSiren();
+        VoiceGuide.Play(VoiceGuide.BuoyPicked);
     }
 
     public void ChooseVehicle(int choice)
@@ -103,6 +110,7 @@ public class GameManager : MonoBehaviour
         {
             penalty += 10f;
             ShowMessage("Mauvais choix ! Près de la plage : bateau. Au large : jet-ski. (+10 s)");
+            VoiceGuide.Play(VoiceGuide.WrongVehicle);
             return;
         }
 
@@ -116,6 +124,7 @@ public class GameManager : MonoBehaviour
         cameraFollow.target = activeTool.transform;
         playing = true;
         ShowMessage("Bon choix ! Suis le marqueur jaune.");
+        VoiceGuide.Play(choice == 1 ? VoiceGuide.GoodChoiceBoat : VoiceGuide.GoodChoiceJetski);
     }
 
     void SetVehicleActive(RescueTool tool, bool value)
@@ -160,14 +169,18 @@ public class GameManager : MonoBehaviour
     void EndMission()
     {
         playing = false;
+        SetVehicleActive(activeTool, false);
         endPanel.SetActive(true);
         endText.text = "Mission réussie !\nTemps : " + timer.ToString("0") + " s"
                      + "\nPénalités : " + penalty.ToString("0") + " s"
                      + "\nScore total : " + (timer + penalty).ToString("0") + " s";
+        VoiceGuide.Play(VoiceGuide.MissionSuccess);
     }
 
     public void Restart()
     {
+        Debug.Log("GameManager : Restart()");
+        VoiceGuide.StopAll();
         SceneManager.LoadScene(SceneManager.GetActiveScene().buildIndex);
     }
 }
