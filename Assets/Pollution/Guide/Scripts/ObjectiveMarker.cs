@@ -7,9 +7,10 @@ using UnityEngine.XR.Interaction.Toolkit.Interactors;
 /// "Where do I go now?" A yellow arrow floats (bobs and turns) above the NEXT target, and a ring pulses on the
 /// ground around it. The target follows the guided path (GuidedPath.Step):
 ///   step 0  the metal detector on the sand
-///   step 1  the nearest beach trash   -> when a trash is in the hand: the bin of its color
-///   step 2  the nearest trash left    -> when a trash is in the hand: the boat bin of its type that is still empty
-///   step 3  the dive station (button)
+///   step 1  the nearest beach / shore / reef trash -> when a trash is in the hand: the nearest bin of its color
+///   step 2  the teleport circle in the rowing boat -> in the boat: the nearest sea trash, or the crate compartment
+///   step 3  the nearest trash left    -> when a trash is in the hand: the boat bin of its type that is still empty
+///   step 4  the dive station (button)
 /// Light for the Quest: 2 small meshes, 2 materials, the target is searched only 4 times per second.
 /// </summary>
 public class ObjectiveMarker : MonoBehaviour
@@ -108,10 +109,22 @@ public class ObjectiveMarker : MonoBehaviour
             case 0:
                 return DetectorDevice.Instance != null && !DetectorDevice.Instance.Held ? DetectorDevice.Instance.transform : null;
             case 1:
+            {
                 if (held != null) return BinFor(held.tag);
-                Transform beach = Nearest(spawner != null ? spawner.Spawned : null);
+                var list = new List<GameObject>();
+                if (spawner != null) list.AddRange(spawner.Spawned);
+                if (SeaTrash.Instance != null) list.AddRange(SeaTrash.Instance.Left(SeaTrash.Zone.Shore, SeaTrash.Zone.Reef));
+                Transform beach = Nearest(list);
                 return beach != null ? beach : Nearest(AllFreeTrash());
+            }
             case 2:
+            {
+                BoatRide boat = BoatRide.Instance;
+                if (boat != null && !boat.PlayerAboard) return boat.anchor != null ? boat.anchor.transform : boat.transform;
+                if (held != null) return BinFor(held.tag);
+                return SeaTrash.Instance != null ? Nearest(SeaTrash.Instance.Left(SeaTrash.Zone.Sea)) : null;
+            }
+            case 3:
                 if (held != null) return BoatBinFor(held.tag);
                 return Nearest(AllFreeTrash());
             default:
@@ -158,10 +171,19 @@ public class ObjectiveMarker : MonoBehaviour
         return best;
     }
 
+    /// <summary>The nearest bin of this color (a beach bin, or a compartment of the boat crate).</summary>
     Transform BinFor(string tag)
     {
-        foreach (SortingBin b in bins) if (b != null && b.AcceptedTag == tag) return b.transform;
-        return null;
+        Vector3 me = Camera.main != null ? Camera.main.transform.position : transform.position;
+        Transform best = null;
+        float bestD = float.MaxValue;
+        foreach (SortingBin b in bins)
+        {
+            if (b == null || b.AcceptedTag != tag) continue;
+            float d = (b.transform.position - me).sqrMagnitude;
+            if (d < bestD) { bestD = d; best = b.transform; }
+        }
+        return best;
     }
 
     static Transform BoatBinFor(string tag)

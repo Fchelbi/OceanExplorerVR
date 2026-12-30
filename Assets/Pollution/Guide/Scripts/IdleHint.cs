@@ -15,6 +15,7 @@ public class IdleHint : MonoBehaviour
     public AudioClip hintDetector;   // "Le détecteur est posé près des poubelles. Suis la flèche jaune !"
     public AudioClip hintTrash;      // "Suis la flèche jaune pour trouver un déchet, puis prends-le."
     public AudioClip hintBin;        // "Jette le déchet dans la bonne poubelle : jaune ... verte ... bleue ..."
+    public AudioClip hintSea;        // "Monte dans la barque, au bord de l'eau, pour nettoyer la mer."
     public AudioClip hintBoat;       // "Suis la flèche jusqu'au bateau, et range chaque déchet dans sa petite poubelle."
     public AudioClip hintDive;       // "Appuie sur le bouton rouge pour plonger et voir le récif."
 
@@ -78,7 +79,10 @@ public class IdleHint : MonoBehaviour
         {
             case 0: return hintDetector;
             case 1: return ObjectiveMarker.HeldTrash() != null ? hintBin : hintTrash;
-            case 2: return hintBoat;
+            case 2:
+                if (BoatRide.Instance != null && !BoatRide.Instance.PlayerAboard) return hintSea;
+                return ObjectiveMarker.HeldTrash() != null ? hintBin : hintTrash;
+            case 3: return hintBoat;
             default: return hintDive;
         }
     }

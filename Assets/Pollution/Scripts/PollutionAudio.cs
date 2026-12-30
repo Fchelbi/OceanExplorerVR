@@ -82,7 +82,8 @@ public class PollutionAudio : MonoBehaviour
     void Update()
     {
         // The beach is clean when every piece of trash of the spawner was sorted.
-        if (!beachCleanSaid && beachSpawner != null && beachSpawner.SpawnedCount > 0 && beachSpawner.Remaining == 0)
+        if (!beachCleanSaid && beachSpawner != null && beachSpawner.SpawnedCount > 0 && beachSpawner.Remaining == 0
+            && SeaTrash.RemainingOf(SeaTrash.Zone.Shore) == 0 && SeaTrash.RemainingOf(SeaTrash.Zone.Reef) == 0)
         {
             beachCleanSaid = true;
             Say(voiceBeachClean, important: true);

@@ -33,6 +33,7 @@ public class TrashTypeLabel : MonoBehaviour
         string name =
             n.StartsWith("Trash_Plastic_Bag") ? "Sac plastique" :
             n.StartsWith("Trash_Plastic_Cup") ? "Gobelet avec paille" :
+            n.StartsWith("Trash_Plastic_Net") ? "Filet de pêche (nylon)" :
             n.StartsWith("Trash_Plastic") ? "Bouteille en plastique" :
             n.StartsWith("Trash_Glass_Jar") ? "Bocal en verre" :
             n.StartsWith("Trash_Glass") ? "Bouteille en verre" :

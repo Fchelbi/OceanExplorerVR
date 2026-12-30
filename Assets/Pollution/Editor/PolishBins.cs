@@ -189,7 +189,11 @@ public static class PolishBins
 
     // =========================================================== 2. Trash
     /// <summary>Copy of the trash prefab `from` with the Blender model `model`, sized like the original (x sizeFactor).</summary>
-    static GameObject Trash(string from, string name, string model, bool lieFlat, float sizeFactor)
+    static GameObject Trash(string from, string name, string model, bool lieFlat, float sizeFactor) =>
+        Trash(from, name, parent => PolishAssets.InstantiateModel(model, parent), lieFlat, sizeFactor);
+
+    /// <summary>Same, with a model made by `make` (used by SeaAssets for the fishing net).</summary>
+    internal static GameObject Trash(string from, string name, System.Func<Transform, GameObject> make, bool lieFlat, float sizeFactor)
     {
         var src = AssetDatabase.LoadAssetAtPath<GameObject>($"{TrashDir}/{from}.prefab");
         if (src == null) { Debug.LogError($"PolishBins: {from}.prefab missing."); return null; }
@@ -208,7 +212,7 @@ public static class PolishBins
             if (c is MeshRenderer || c is Collider) Object.DestroyImmediate(c);
         if (go.TryGetComponent(out MeshFilter mf)) Object.DestroyImmediate(mf);
 
-        GameObject m = PolishAssets.InstantiateModel(model, go.transform);
+        GameObject m = make(go.transform);
         m.name = "Model";
         float newSize = MaxSize(PolishAssets.LocalBounds(go.transform, m));
         if (oldSize > 1e-4f && newSize > 1e-4f) m.transform.localScale *= oldSize * sizeFactor / newSize;

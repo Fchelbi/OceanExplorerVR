@@ -40,6 +40,10 @@ public class DesktopControls : MonoBehaviour
     [Tooltip("Where the trash is carried, in front of the eyes.")]
     public Vector3 carryOffset = new Vector3(0.15f, -0.2f, 0.6f);
     public float throwSpeed = 2f;
+    [Tooltip("Swim speed compared to the walk speed (desktop mode).")]
+    public float swimFactor = 0.6f;
+    [Tooltip("Reach of G while standing in the boat (the floating trash is a bit farther).")]
+    public float boatReach = 3.8f;
     public string[] trashTags = { "Plastic", "Glass", "Metal" };
 
     /// <summary>Raised when trash is picked up with G (for the grab sound).</summary>
@@ -152,7 +156,15 @@ public class DesktopControls : MonoBehaviour
         Vector3 right = Vector3.ProjectOnPlane(xrOrigin.right, Vector3.up).normalized;
         Vector3 move = (forward * input.y + right * input.x).normalized * walkSpeed;
 
-        if (body != null && body.enabled)
+        if (SwimMode.Swimming)
+        {
+            // Swim: along the camera (look up / down to go up / down), slower, no gravity.
+            move = (head.transform.forward * input.y + head.transform.right * input.x).normalized * walkSpeed * swimFactor;
+            fallSpeed = 0f;
+            if (body != null && body.enabled) body.Move(move * Time.deltaTime);
+            else xrOrigin.position += move * Time.deltaTime;
+        }
+        else if (body != null && body.enabled)
         {
             fallSpeed = body.isGrounded ? -1f : fallSpeed - 9.81f * Time.deltaTime;
             body.Move((move + Vector3.up * fallSpeed) * Time.deltaTime);
@@ -178,6 +190,9 @@ public class DesktopControls : MonoBehaviour
             else if (target != null) Grab(target);
         }
     }
+
+    /// <summary>The rig was turned by code (the boat turns): the mouse look turns with it.</summary>
+    public void AddYaw(float degrees) => yaw += degrees;
 
     /// <summary>After a teleport (F3 test key): look straight ahead from the new rig rotation.</summary>
     public void SyncLook()
@@ -206,6 +221,7 @@ public class DesktopControls : MonoBehaviour
         Transform eye = head.transform;
         GameObject best = null;
         float bestScore = float.MaxValue;
+        float reach = BoatRide.Instance != null && BoatRide.Instance.PlayerAboard ? Mathf.Max(this.reach, boatReach) : this.reach;
         foreach (string tag in trashTags)
             foreach (GameObject t in GameObject.FindGameObjectsWithTag(tag))
             {
@@ -295,7 +311,7 @@ public class DesktopControls : MonoBehaviour
 
         // Mode, at the top center.
         string mode = desktopMode
-            ? "<b>Mode BUREAU</b>   (B = simulateur VR)   Flèches : marcher · Souris : regarder · G : prendre / lâcher · Échap : libérer la souris"
+            ? "<b>Mode BUREAU</b>   (B = simulateur VR)   Flèches : marcher (nager dans l’eau) · Souris : regarder · G : prendre / lâcher · Échap : libérer la souris"
             : "<b>Mode SIMULATEUR VR</b>   (B = mode bureau)";
         GUI.Box(new Rect(Screen.width / 2f - 380, 8, 760, 28), mode, smallStyle);
 

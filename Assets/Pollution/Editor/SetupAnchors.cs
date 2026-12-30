@@ -110,7 +110,7 @@ public static class SetupAnchors
         return t != null ? new Vector3(p.x, SpreadReef.FloorY(t, p), p.z) : p;
     }
 
-    static void Make(Transform parent, string name, Vector3 pos, Vector3 look, int layer, int bits)
+    internal static void Make(Transform parent, string name, Vector3 pos, Vector3 look, int layer, int bits)
     {
         var go = new GameObject(name) { layer = layer };
         go.transform.SetParent(parent, false);

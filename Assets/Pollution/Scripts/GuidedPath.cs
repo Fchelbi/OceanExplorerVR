@@ -7,9 +7,12 @@ using UnityEngine.XR.Interaction.Toolkit.Interactors;
 
 /// <summary>
 /// Guided path of the beach mission (Pollution_Demo). It LISTENS to my events, like PollutionAudio:
-///   Step 1 "Nettoie la plage"          counter = beach trash sorted (TrashSpawner.Remaining)
-///   Step 2 "Trie sur le bateau"         counter = boat bins filled (sockets)
-///   Step 3 "Plonge pour voir le récif"  after AssemblyStatus.Completed: final screen (reef %, score, time)
+///   Step 0 "Prends le détecteur"
+///   Step 1 "Nettoie la plage"          counter = beach trash + trash floating near the shore + trash near the reef (swim)
+///   Step 2 "Nettoie la mer"            counter = floating trash at sea, sorted in the crate of the rowing boat (BoatRide)
+///   Step 3 "Trie sur le bateau"         counter = boat bins filled (sockets)
+///   Step 4 "Plonge pour voir le récif"  after AssemblyStatus.Completed: final screen (reef %, score, time)
+/// Steps 1 - 3 follow what is left to do (the player may take the boat before the beach is clean).
 /// The wrist panel (on the left controller) shows the current step and the counter.
 /// Haptics: the controller vibrates when it grabs trash, and on a good sort (SortingBin.Sorted).
 /// Voice lines are played by PollutionAudio on the same events, so voice and panel always match.
@@ -49,14 +52,15 @@ public class GuidedPath : MonoBehaviour
     private bool turtleSaved;
     [Tooltip("Bonus points for freeing the turtle from the fishing net.")]
     public int pointsTurtle = 50;
-    /// <summary>Current step: 0 detector, 1 beach, 2 boat, 3 dive. Read by ObjectiveMarker and IdleHint.</summary>
+    /// <summary>Current step: 0 detector, 1 beach, 2 sea (boat ride), 3 boat bins, 4 dive. Read by ObjectiveMarker and IdleHint.</summary>
     public int Step => step;
     private int score, goodSorts, wrongSorts;
     private float startTime, endTime = -1f, lastWrong = -999f;
     private readonly HashSet<GrabLogger> trashInBoatBins = new HashSet<GrabLogger>();
     private HapticImpulsePlayer lastHand;   // the controller that grabbed trash last
 
-    static readonly string[] StepNames = { "Prends le détecteur", "Nettoie la plage", "Trie sur le bateau", "Plonge pour voir le récif" };
+    static readonly string[] StepNames = { "Prends le détecteur", "Nettoie la plage", "Nettoie la mer", "Trie sur le bateau", "Plonge pour voir le récif" };
+    const int LastStep = 4;
 
     void OnEnable()
     {
@@ -90,12 +94,17 @@ public class GuidedPath : MonoBehaviour
         if (step == 0 && (DetectorDevice.Instance == null || DetectorDevice.Instance.Held || goodSorts > 0))
             step = 1;
 
-        // Step 1 -> 2: every piece of beach trash was sorted.
-        if (step == 1 && beachSpawner != null && beachSpawner.SpawnedCount > 0 && beachSpawner.Remaining == 0)
-            step = 2;
+        // Steps 1 - 3: the first thing left to do (the boat ride shows step 2 while it goes to / waits at sea).
+        if (step >= 1 && step < LastStep)
+        {
+            bool beachDone = BeachTotal() > 0 ? BeachRemaining() == 0 : true;
+            bool seaDone = SeaTrash.RemainingOf(SeaTrash.Zone.Sea) == 0;
+            bool atSea = BoatRide.Instance != null && BoatRide.Instance.AtOrToSea;
+            step = !seaDone && atSea ? 2 : !beachDone ? 1 : !seaDone ? 2 : 3;
+        }
 
         RefreshPanel();
-        if (step == 3) RefreshFinalScreen();   // the reef % keeps going up if the last trash is sorted
+        if (step == LastStep) RefreshFinalScreen();   // the reef % keeps going up if the last trash is sorted
     }
 
     // ---------------- Events ----------------
@@ -135,10 +144,16 @@ public class GuidedPath : MonoBehaviour
         score += pointsTurtle;
     }
 
+    /// <summary>Beach trash (spawner) + sea trash near the shore and near the reef.</summary>
+    int BeachTotal() => (beachSpawner != null ? beachSpawner.SpawnedCount : 0)
+                        + SeaTrash.TotalOf(SeaTrash.Zone.Shore) + SeaTrash.TotalOf(SeaTrash.Zone.Reef);
+    int BeachRemaining() => (beachSpawner != null ? beachSpawner.Remaining : 0)
+                            + SeaTrash.RemainingOf(SeaTrash.Zone.Shore) + SeaTrash.RemainingOf(SeaTrash.Zone.Reef);
+
     void OnCompleted()
     {
-        if (step == 3) return;
-        step = 3;
+        if (step == LastStep) return;
+        step = LastStep;
         endTime = Time.time;
         ShowFinalScreen();
     }
@@ -147,15 +162,21 @@ public class GuidedPath : MonoBehaviour
 
     void RefreshPanel()
     {
-        if (stepTitle != null) stepTitle.text = $"Étape {step} / 3";
+        if (stepTitle != null) stepTitle.text = $"Étape {step} / {LastStep}";
         if (stepText != null) stepText.text = $"{step}. {StepNames[step]}";
         if (counterText == null) return;
 
         if (step == 0)
             counterText.text = "Il est près des poubelles";
-        else if (step == 1 && beachSpawner != null)
-            counterText.text = $"Déchets : {beachSpawner.SpawnedCount - beachSpawner.Remaining} / {beachSpawner.SpawnedCount}";
+        else if (step == 1)
+            counterText.text = $"Déchets : {BeachTotal() - BeachRemaining()} / {BeachTotal()}";
         else if (step == 2)
+        {
+            int total = SeaTrash.TotalOf(SeaTrash.Zone.Sea);
+            bool inBoat = BoatRide.Instance != null && BoatRide.Instance.PlayerAboard;
+            counterText.text = $"Mer : {total - SeaTrash.RemainingOf(SeaTrash.Zone.Sea)} / {total}" + (inBoat ? "" : "\nMonte dans la barque");
+        }
+        else if (step == 3)
             counterText.text = $"Déchets : {CountFilledSockets()} / {boatSockets}";
         else
             counterText.text = "Appuie sur le bouton rouge !";

@@ -2,7 +2,6 @@ using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
 #if UNITY_EDITOR
-using Unity.XR.CoreUtils;
 using UnityEngine.InputSystem;
 using UnityEngine.SceneManagement;
 using UnityEngine.XR.Interaction.Toolkit.Interactables;
@@ -11,10 +10,12 @@ using UnityEngine.XR.Interaction.Toolkit.Interactors;
 
 /// <summary>
 /// Quick test keys, ONLY in the Unity Editor (the whole code is inside #if UNITY_EDITOR: a build has an empty script).
-///   F1 = sort all the beach trash in the right bins (as good sorts: score, sounds, sparkles, reef % go up)
+///   F1 = sort ALL the trash (beach, shore, reef, sea) in the right bins (as good sorts: score, sounds, reef % go up)
 ///   F2 = fill the 3 boat bins (sockets) with trash of the right type
 ///   F3 = show the dive station (fills the boat if needed) and teleport the player in front of the Dive button
 ///   F4 = restart the scene
+///   F5 = put the player in the rowing boat and start the boat ride
+///   F6 = collect all the sea trash (sorted in the crate of the boat): the boat goes back to the wreck
 /// On a Mac keyboard, press fn + F1 ... fn + F4. The keys are written at the bottom left of the Game view.
 /// </summary>
 public class TestKeys : MonoBehaviour
@@ -30,36 +31,66 @@ public class TestKeys : MonoBehaviour
     float messageUntil;
     bool sorting;
     GUIStyle style;
+    SwimMode swim;
 
     void Update()
     {
         var kb = Keyboard.current;
         if (kb == null) return;
-        if (kb.f1Key.wasPressedThisFrame && !sorting) StartCoroutine(SortAllBeachTrash());
+        if (kb.f1Key.wasPressedThisFrame && !sorting) StartCoroutine(SortAllTrash());
         if (kb.f2Key.wasPressedThisFrame) FillBoatBins();
         if (kb.f3Key.wasPressedThisFrame) StartCoroutine(GoToDiveButton());
         if (kb.f4Key.wasPressedThisFrame) Restart();
+        if (kb.f5Key.wasPressedThisFrame) StartBoatRide();
+        if (kb.f6Key.wasPressedThisFrame && !sorting) StartCoroutine(SortList(SeaList(SeaTrash.Zone.Sea), "F6 : déchets de la mer ramassés"));
     }
 
     // ---------------- F1 ----------------
-    IEnumerator SortAllBeachTrash()
+    IEnumerator SortAllTrash()
     {
-        var spawner = FindAnyObjectByType<TrashSpawner>();
-        var bins = FindObjectsByType<SortingBin>(FindObjectsInactive.Exclude);
-        if (spawner == null || bins.Length == 0) { Say("F1 : pas de TrashSpawner ou de poubelles."); yield break; }
-        sorting = true;
         var list = new List<GameObject>();
-        foreach (GameObject t in spawner.Spawned) if (t != null) list.Add(t);
-        int done = 0;
+        var spawner = FindAnyObjectByType<TrashSpawner>();
+        if (spawner != null) foreach (GameObject t in spawner.Spawned) if (t != null) list.Add(t);
+        list.AddRange(SeaList(SeaTrash.Zone.Shore, SeaTrash.Zone.Reef, SeaTrash.Zone.Sea));
+        yield return SortList(list, "F1 : plage, rivage, récif et mer nettoyés");
+    }
+
+    static List<GameObject> SeaList(params SeaTrash.Zone[] zones) =>
+        SeaTrash.Instance != null ? SeaTrash.Instance.Left(zones) : new List<GameObject>();
+
+    /// <summary>Sorts each piece in the NEAREST bin of its color (beach bin or boat crate), one every Sort Interval.</summary>
+    IEnumerator SortList(List<GameObject> list, string done)
+    {
+        var bins = FindObjectsByType<SortingBin>(FindObjectsInactive.Exclude);
+        if (bins.Length == 0) { Say("Pas de poubelles dans la scène."); yield break; }
+        sorting = true;
+        int n = 0;
         foreach (GameObject trash in list)
         {
             if (trash == null) continue;                                    // sorted by hand meanwhile
+            SortingBin best = null;
+            float bestD = float.MaxValue;
             foreach (SortingBin bin in bins)
-                if (bin.AcceptedTag == trash.tag) { bin.SortNow(trash); done++; break; }
+            {
+                if (bin == null || bin.AcceptedTag != trash.tag) continue;
+                float d = (bin.transform.position - trash.transform.position).sqrMagnitude;
+                if (d < bestD) { bestD = d; best = bin; }
+            }
+            if (best != null) { best.SortNow(trash); n++; }
             yield return new WaitForSeconds(sortInterval);
         }
         sorting = false;
-        Say($"F1 : {done} déchets de la plage triés.");
+        Say($"{done} ({n}).");
+    }
+
+    // ---------------- F5 ----------------
+    void StartBoatRide()
+    {
+        BoatRide boat = BoatRide.Instance;
+        if (boat == null) { Say("F5 : pas de barque (Tools > Ocean Explorer > Sea 3)."); return; }
+        if (!boat.PlayerAboard && boat.seat != null) PlayerRig.Teleport(boat.seat.position, boat.transform.forward);
+        boat.StartRide();
+        Say("F5 : balade en barque.");
     }
 
     // ---------------- F2 ----------------
@@ -68,6 +99,7 @@ public class TestKeys : MonoBehaviour
         var spawner = FindAnyObjectByType<TrashSpawner>();
         var beach = new HashSet<GameObject>();
         if (spawner != null) foreach (GameObject t in spawner.Spawned) if (t != null) beach.Add(t);
+        foreach (GameObject t in SeaList(SeaTrash.Zone.Shore, SeaTrash.Zone.Reef, SeaTrash.Zone.Sea)) beach.Add(t);   // keep them for their steps
         int filled = 0;
         foreach (XRSocketInteractor socket in FindObjectsByType<XRSocketInteractor>(FindObjectsInactive.Exclude))
         {
@@ -115,9 +147,8 @@ public class TestKeys : MonoBehaviour
         }
         if (!button.gameObject.activeInHierarchy) { Say("F3 : le bouton Plonger est encore caché (boat bins ?)."); yield break; }
 
-        var origin = FindAnyObjectByType<XROrigin>();
-        if (origin == null || origin.Camera == null) yield break;
-        Transform cam = origin.Camera.transform;
+        Transform cam = PlayerRig.Head;
+        if (cam == null) yield break;
         Vector3 b = button.transform.position;
 
         // Stand on the deck side of the button (toward the boat teleport zone), else on the player's side.
@@ -128,22 +159,9 @@ public class TestKeys : MonoBehaviour
         if (dir.sqrMagnitude < 0.01f) dir = -button.transform.forward;
         dir.Normalize();
         Vector3 stand = b + dir * diveDistance;
-        float ground = origin.transform.position.y;
+        float ground = PlayerRig.Origin.transform.position.y;
         if (Physics.Raycast(stand + Vector3.up * 2f, Vector3.down, out RaycastHit hit, 6f, ~0, QueryTriggerInteraction.Ignore)) ground = hit.point.y;
-
-        // Move the rig so the HEAD is above the stand point, looking at the button.
-        var body = origin.GetComponent<CharacterController>();
-        bool bodyOn = body != null && body.enabled;
-        if (bodyOn) body.enabled = false;
-        Vector3 look = Vector3.ProjectOnPlane(cam.forward, Vector3.up);
-        float turn = Vector3.SignedAngle(look, -dir, Vector3.up);
-        origin.transform.RotateAround(cam.position, Vector3.up, turn);
-        Vector3 offset = stand - cam.position; offset.y = 0f;
-        origin.transform.position += offset;
-        origin.transform.position = new Vector3(origin.transform.position.x, ground, origin.transform.position.z);
-        if (bodyOn) body.enabled = true;
-        var desktop = FindAnyObjectByType<DesktopControls>();
-        if (desktop != null) desktop.SyncLook();
+        PlayerRig.Teleport(new Vector3(stand.x, ground, stand.z), -dir);                // looking at the button
         Say("F3 : devant le bouton Plonger.");
     }
 
@@ -171,9 +189,21 @@ public class TestKeys : MonoBehaviour
             style.padding = new RectOffset(8, 8, 6, 6);
         }
         string keys = "<b><color=#FF9966>TEST (éditeur)</color></b>   fn + …\n" +
-                      "F1 : trier toute la plage\nF2 : remplir le bateau\nF3 : aller au bouton Plonger\nF4 : recommencer";
-        if (Time.time < messageUntil) keys += $"\n<color=#66FF88>{message}</color>";
-        GUI.Box(new Rect(10, Screen.height - (Time.time < messageUntil ? 118 : 100), 260, Time.time < messageUntil ? 108 : 90), keys, style);
+                      "F1 : tout nettoyer (plage + mer)\nF2 : remplir le bateau\nF3 : aller au bouton Plonger\nF4 : recommencer\n" +
+                      "F5 : balade en barque\nF6 : ramasser les déchets de la mer";
+        Transform head = PlayerRig.Head;
+        if (head != null)
+        {
+            if (swim == null) swim = FindAnyObjectByType<SwimMode>();
+            string mode = SwimMode.Swimming ? "<color=#66CCFF>NAGE</color>" : "MARCHE";
+            keys += $"\nMode : {mode} · tête y = {head.position.y:F2}" +
+                    (swim != null ? $" · eau {swim.Depth(head.position):F1} m" : "") +
+                    (BoatRide.Instance != null ? $"\nBarque : {BoatRide.Instance.Current}{(BoatRide.Instance.PlayerAboard ? " (à bord)" : "")}" : "");
+        }
+        bool msg = Time.time < messageUntil;
+        if (msg) keys += $"\n<color=#66FF88>{message}</color>";
+        float h = style.CalcHeight(new GUIContent(keys), 300) + 4;
+        GUI.Box(new Rect(10, Screen.height - h - 10, 300, h), keys, style);
     }
 #endif
 }
