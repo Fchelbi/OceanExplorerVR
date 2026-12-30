@@ -7870,7 +7870,7 @@ MonoBehaviour:
   m_OnCullStateChanged:
     m_PersistentCalls:
       m_Calls: []
-  m_text: "Le phare s'est \xE9teint ! Rends-lui sa lumi\xE8re, puis plonge pour d\xE9couvrir la vie marine et apprendre \xE0 la prot\xE9ger."
+  m_text: "Le phare s'est \xE9teint ! Rends-lui sa lumi\xE8re, puis navigue jusqu'\xE0 l'\xEEle des crocodiles et plonge pour d\xE9couvrir la vie marine et apprendre \xE0 la prot\xE9ger."
   m_isRightToLeft: 0
   m_fontAsset: {fileID: 11400000, guid: 8f586378b4e144a9851e7b34d9b748ee, type: 2}
   m_sharedMaterial: {fileID: 2180264, guid: 8f586378b4e144a9851e7b34d9b748ee, type: 2}
