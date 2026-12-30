@@ -30,8 +30,10 @@ public class BoatPilot : MonoBehaviour
     readonly System.Collections.Generic.HashSet<Collider> land = new System.Collections.Generic.HashSet<Collider>();
     float startHeight;
     SkinnedMeshRenderer[] waves;
-    WaterSurfaceSampler water;
+    readonly WaterSurfaceSampler[] water = new WaterSurfaceSampler[5];
     Vector3 waterPoint;
+    float waterYaw;
+    bool sampled;
     float height;
 
     [Header("Collision")]
@@ -142,7 +144,9 @@ public class BoatPilot : MonoBehaviour
         StayInChannel();
         AvoidObstacles();
 
-        height = Mathf.Lerp(height, TargetHeight(), 3f * Time.deltaTime);
+        float target = TargetHeight();
+        // titla3 fisa3 (bech el mouj ma yoghle9hech), tehbet b chwaya
+        height = Mathf.Lerp(height, target, (target > height ? 8f : 2f) * Time.deltaTime);
         transform.position = new Vector3(position.x, height + Mathf.Sin(Time.time * 1.2f) * waveHeight, position.z);
         transform.rotation = Quaternion.Euler(0f, yaw, 0f);
 
@@ -151,17 +155,27 @@ public class BoatPilot : MonoBehaviour
         player.position = transform.position + Vector3.up * seatHeight + heading * seatForward;
     }
 
-    // netba3ou 3olou el mouj elli ta7t el flouka
+    // netba3ou A3LA mouja ta7t el flouka: el wost, el 9oddem, el talli w el jnab
     float TargetHeight()
     {
-        if (water == null || Vector3.Distance(waterPoint, position) > 200f)
+        if (!sampled || Vector3.Distance(waterPoint, position) > 100f || Mathf.Abs(Mathf.DeltaAngle(waterYaw, yaw)) > 10f)
         {
+            sampled = true;
             waterPoint = position;
-            water = new WaterSurfaceSampler(waves, position);
+            waterYaw = yaw;
+            Vector3 front = Quaternion.Euler(0f, yaw + bowAngle, 0f) * Vector3.forward;
+            Vector3 side = Vector3.Cross(Vector3.up, front);
+            Vector3[] offsets = { Vector3.zero, front * 350f, front * -350f, side * 150f, side * -150f };
+            for (int i = 0; i < water.Length; i++)
+                water[i] = new WaterSurfaceSampler(waves, position + offsets[i]);
         }
-        if (!water.IsValid) return startHeight;
+
+        float top = float.NegativeInfinity;
+        foreach (var point in water)
+            if (point.IsValid) top = Mathf.Max(top, point.SampleHeight());
+        if (float.IsNegativeInfinity(top)) return startHeight;
         // ma n5allihech titla3 fel hwa
-        return Mathf.Clamp(water.SampleHeight() + floatHeight, startHeight - 100f, startHeight + 500f);
+        return Mathf.Clamp(top + floatHeight, startHeight - 100f, startHeight + 500f);
     }
 
     // collider 3al 7ajet elli fou9 el ma, mcha3el ken wa9t el joueur 3al flouka

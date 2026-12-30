@@ -9761,6 +9761,38 @@ MeshFilter:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 237330079}
   m_Mesh: {fileID: 10206, guid: 0000000000000000e000000000000000, type: 0}
+--- !u!1 &243225933
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 243225934}
+  m_Layer: 0
+  m_Name: Obstacles
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &243225934
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 243225933}
+  serializedVersion: 2
+  m_LocalRotation: {x: -0, y: 0.2672386, z: -0, w: -0.96363044}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children:
+  - {fileID: 359275162}
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &244647281
 GameObject:
   m_ObjectHideFlags: 0
@@ -13967,7 +13999,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::WaveMorphLoop
   framesPerSecond: 3
   pingPong: 1
-  amplitude: 0.022
+  amplitude: 0.4
   timeOffset: 0
   smoothInterpolation: 1
 --- !u!137 &319975186 stripped
@@ -14276,6 +14308,37 @@ MeshFilter:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 351934554}
   m_Mesh: {fileID: 4300000, guid: 7ebed28671dc7754e85972afa7fdac33, type: 2}
+--- !u!1 &359275161
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 359275162}
+  m_Layer: 0
+  m_Name: Manara
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &359275162
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 359275161}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 6457, y: 6060, z: -2030}
+  m_LocalScale: {x: 1100, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 243225934}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!114 &362512139
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -16543,7 +16606,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::WaveMorphLoop
   framesPerSecond: 3
   pingPong: 1
-  amplitude: 0.05
+  amplitude: 0.4
   timeOffset: 0
   smoothInterpolation: 1
 --- !u!1 &396373941
@@ -39383,6 +39446,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::NewMonoBehaviourScript
   clip: {fileID: 8300000, guid: 30f20aed49f795d47b9abd968a89cba8, type: 3}
   delay: 1
+  gain: 3
 --- !u!1 &979078640
 GameObject:
   m_ObjectHideFlags: 0
@@ -74060,14 +74124,14 @@ MonoBehaviour:
   turnSpeed: 30
   bowAngle: -90
   seaCentre: {x: -56, y: -72}
-  seaRadius: 8600
-  waveHeight: 8
-  floatHeight: 130
-  bowLength: 250
+  seaRadius: 10000
+  waveHeight: 3
+  floatHeight: 400
+  bowLength: 450
   hullWidth: 180
-  shoreDepth: 30
+  shoreDepth: 150
   boatRadius: 250
-  channelWidth: 1800
+  channelWidth: 3000
 --- !u!114 &1729703382
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -74084,14 +74148,14 @@ MonoBehaviour:
   - {x: 7000, y: 6000, z: -4000}
   - {x: 4500, y: 6000, z: -6000}
   - {x: 1500, y: 6000, z: -7000}
-  reachDistance: 600
+  reachDistance: 1500
   screenDistance: 1
   screenDrop: 0.28
   screenTilt: 15
   boardSound: {fileID: 0}
   startSound: {fileID: 8300000, guid: cbb9a51b7c4006343b9d4d124e8be930, type: 3}
   buoySound: {fileID: 8300000, guid: 3d16ab4b09bd5cb41905cffccfd6db11, type: 3}
-  endSound: {fileID: 8300000, guid: 29841640527605843b54081f04b14c22, type: 3}
+  endSound: {fileID: 8300000, guid: 18717f2ab6bffbe40bf8961d7a220e36, type: 3}
   duckVolume: 0.15
 --- !u!114 &1729703383
 MonoBehaviour:
@@ -74121,8 +74185,8 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 2e805657d55df334895aec0660fc4073, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::BoatWaterMask
-  length: 0.75
-  width: 0.6
+  length: 1
+  width: 0.75
   height: 0.42
   forward: 0
   roundness: 2.5
@@ -90790,7 +90854,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::WaveMorphLoop
   framesPerSecond: 3
   pingPong: 1
-  amplitude: 0.022
+  amplitude: 0.4
   timeOffset: 0
   smoothInterpolation: 1
 --- !u!137 &1922807825 stripped
@@ -121498,6 +121562,7 @@ MeshFilter:
 SceneRoots:
   m_ObjectHideFlags: 0
   m_Roots:
+  - {fileID: 243225934}
   - {fileID: 977239728}
   - {fileID: 23566292}
   - {fileID: 8897093226008795294}
