@@ -144,7 +144,7 @@ public static class PolishBins
     }
 
     /// <summary>Puts the text on the front of the new bin, with the icon on its left; shrinks the text if both do not fit.</summary>
-    static void PlaceLabelAndIcon(Transform bin, GameObject model, TextMeshPro label, string type, Vector3 front)
+    internal static void PlaceLabelAndIcon(Transform bin, GameObject model, TextMeshPro label, string type, Vector3 front)
     {
         Transform spot = PolishAssets.Find(model.transform, "LabelSpot");
         Transform lt = label.transform;

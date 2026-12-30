@@ -11,9 +11,11 @@ public class SortingBin : MonoBehaviour
     /// <summary>The trash tag this bin accepts (Plastic, Glass or Metal).</summary>
     public string AcceptedTag => acceptedTag;
 
-    void OnTriggerEnter(Collider other)
+    void OnTriggerEnter(Collider other) => SortNow(other.gameObject);
+
+    /// <summary>Sorts this object in this bin, exactly like when it falls in (also used by the F1 test key).</summary>
+    public void SortNow(GameObject obj)
     {
-        GameObject obj = other.gameObject;
 
         if (obj.CompareTag(acceptedTag))
         {

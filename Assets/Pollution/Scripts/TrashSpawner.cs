@@ -36,6 +36,9 @@ public class TrashSpawner : MonoBehaviour
     /// <summary>The beach trash (an entry is null once sorted). Read by ObjectiveMarker.</summary>
     public IReadOnlyList<GameObject> Spawned => spawned;
 
+    /// <summary>The trash prefabs (read by the F2 test key to make boat trash if none is left).</summary>
+    public IReadOnlyList<GameObject> Prefabs => trashPrefabs;
+
     /// <summary>How many pieces of beach trash were spawned.</summary>
     public int SpawnedCount => spawned.Count;
 

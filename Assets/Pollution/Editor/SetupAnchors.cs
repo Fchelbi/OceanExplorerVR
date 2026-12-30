@@ -20,7 +20,7 @@ using UnityEngine.XR.Interaction.Toolkit.Locomotion.Teleportation;
 public static class SetupAnchors
 {
     [MenuItem("Tools/Ocean Explorer/Guide 3 - Teleport anchors and controls card")]
-    static void Run()
+    internal static void Run()
     {
         var area = Object.FindAnyObjectByType<TeleportationArea>();
         var bins = new List<SortingBin>(Object.FindObjectsByType<SortingBin>(FindObjectsInactive.Exclude));
@@ -161,7 +161,7 @@ public static class SetupAnchors
         textGo.transform.SetParent(go.transform, false);
         var tmp = textGo.AddComponent<TextMeshProUGUI>();
         tmp.text = "<b><color=#99E6FF>Commandes</color></b>\n" +
-                   "<color=#FFD966>G</color> : prendre\n" +
+                   "<color=#FFD966>G</color> : prendre / lâcher\n" +
                    "<color=#FFD966>I</color> : téléporter\n" +
                    "<color=#FFD966>Shift + I</color> : marcher\n" +
                    "<size=70%><color=#AAAAAA>F ou bouton B : cacher</color></size>";

@@ -9,8 +9,8 @@ using UnityEngine.XR.Interaction.Toolkit.Interactables;
 /// Two ways to test the demo on a computer, switched with the B key (same place on AZERTY and QWERTY):
 ///   VR SIMULATOR mode (default): the XR Interaction Simulator drives the headset and both VR controllers
 ///                                (wrist panel, detector, real XR grab). Its keyboard rotation is slower.
-///   DESKTOP mode: simple controls. Arrows = walk, mouse = look, hold G = carry the trash in the crosshair,
-///                 release G = throw. The simulator is paused, so the VR controllers are hidden by XRI:
+///   DESKTOP mode: simple controls. Arrows = walk, mouse = look, press G once = take the trash in the crosshair,
+///                 press G again = drop it (one click each time, no need to hold G). The simulator is paused, so the VR controllers are hidden by XRI:
 ///                 the step panel is drawn on the screen (top left) and a crosshair shows what G will grab.
 /// The active mode is written at the top of the screen.
 /// On a real headset (Quest, Quest Link) it does nothing: always VR mode.
@@ -46,6 +46,8 @@ public class DesktopControls : MonoBehaviour
     public static event System.Action<GameObject> Grabbed;
 
     static GameObject carriedObject;
+    /// <summary>What the crosshair aims at in desktop mode (null in VR mode). Read by TrashTypeLabel.</summary>
+    public static GameObject AimTarget { get; private set; }
     /// <summary>True if this trash is carried with G (the detector ignores it).</summary>
     public static bool IsCarried(GameObject g) => g != null && g == carriedObject;
 
@@ -100,6 +102,7 @@ public class DesktopControls : MonoBehaviour
         else
         {
             Drop(false);
+            AimTarget = null;
             Cursor.lockState = CursorLockMode.None;
         }
         Debug.Log(on ? "DesktopControls: DESKTOP mode." : "DesktopControls: VR SIMULATOR mode.");
@@ -167,8 +170,23 @@ public class DesktopControls : MonoBehaviour
             nextTargetSearch = Time.time + 0.1f;
             target = FindTarget();
         }
-        if (kb.gKey.wasPressedThisFrame && target != null) Grab(target);
-        if (kb.gKey.wasReleasedThisFrame) Drop(true);
+        AimTarget = carried == null ? target : null;
+        // G = toggle: one press takes, the next press drops (no holding).
+        if (kb.gKey.wasPressedThisFrame)
+        {
+            if (carried != null) Drop(true);
+            else if (target != null) Grab(target);
+        }
+    }
+
+    /// <summary>After a teleport (F3 test key): look straight ahead from the new rig rotation.</summary>
+    public void SyncLook()
+    {
+        if (xrOrigin == null || head == null) return;
+        yaw = xrOrigin.eulerAngles.y;
+        pitch = 0f;
+        smoothDelta = Vector2.zero;
+        if (desktopMode) head.transform.localRotation = Quaternion.identity;
     }
 
     void FixedUpdate()
@@ -258,6 +276,7 @@ public class DesktopControls : MonoBehaviour
 
     void OnDisable()
     {
+        AimTarget = null;
         Drop(false);
         Cursor.lockState = CursorLockMode.None;
     }
@@ -276,7 +295,7 @@ public class DesktopControls : MonoBehaviour
 
         // Mode, at the top center.
         string mode = desktopMode
-            ? "<b>Mode BUREAU</b>   (B = simulateur VR)   Flèches : marcher · Souris : regarder · G : prendre / lancer · Échap : libérer la souris"
+            ? "<b>Mode BUREAU</b>   (B = simulateur VR)   Flèches : marcher · Souris : regarder · G : prendre / lâcher · Échap : libérer la souris"
             : "<b>Mode SIMULATEUR VR</b>   (B = mode bureau)";
         GUI.Box(new Rect(Screen.width / 2f - 380, 8, 760, 28), mode, smallStyle);
 
@@ -299,13 +318,13 @@ public class DesktopControls : MonoBehaviour
         else
             GUI.Label(center, "<color=white>+</color>", crossStyle);
 
-        string hint = carried != null ? "Relâche G pour lancer"
+        string hint = carried != null ? "G : lâcher"
                     : target != null && target.GetComponent<DetectorDevice>() != null ? "G : prendre le détecteur"
                     : target != null && TurtleRescue.Instance != null && TurtleRescue.Instance.net != null
                       && target == TurtleRescue.Instance.net.gameObject ? "G : libérer la tortue"
-                    : target != null ? $"G : prendre ({French(target.tag)})" : null;
+                    : target != null ? $"G : prendre · {TrashTypeLabel.Describe(target).name} → {French(target.tag).ToUpper()}" : null;
         if (hint != null)
-            GUI.Box(new Rect(Screen.width / 2f - 110, Screen.height / 2f + 24, 220, 24), hint, smallStyle);
+            GUI.Box(new Rect(Screen.width / 2f - 170, Screen.height / 2f + 24, 340, 24), hint, smallStyle);
     }
 
     static string French(string tag) => tag switch
