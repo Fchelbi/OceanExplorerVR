@@ -13999,7 +13999,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::WaveMorphLoop
   framesPerSecond: 3
   pingPong: 1
-  amplitude: 0.4
+  amplitude: 0.2
   timeOffset: 0
   smoothInterpolation: 1
 --- !u!137 &319975186 stripped
@@ -16606,7 +16606,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::WaveMorphLoop
   framesPerSecond: 3
   pingPong: 1
-  amplitude: 0.4
+  amplitude: 0.2
   timeOffset: 0
   smoothInterpolation: 1
 --- !u!1 &396373941
@@ -74187,7 +74187,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::BoatWaterMask
   length: 1
   width: 0.75
-  height: 0.42
+  height: 0.47
   forward: 0
   roundness: 2.5
   show: 0
@@ -90854,7 +90854,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::WaveMorphLoop
   framesPerSecond: 3
   pingPong: 1
-  amplitude: 0.4
+  amplitude: 0.2
   timeOffset: 0
   smoothInterpolation: 1
 --- !u!137 &1922807825 stripped
