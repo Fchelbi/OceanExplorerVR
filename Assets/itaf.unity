@@ -8849,6 +8849,23 @@ MeshFilter:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 228267400}
   m_Mesh: {fileID: 4300000, guid: 1854904aa299dd84d98a0fac41721cce, type: 2}
+--- !u!1 &229329148 stripped
+GameObject:
+  m_CorrespondingSourceObject: {fileID: 6598815579406187037, guid: 18ddb545287c546e19cc77dc9fbb2189, type: 3}
+  m_PrefabInstance: {fileID: 973800657}
+  m_PrefabAsset: {fileID: 0}
+--- !u!114 &229329153
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 229329148}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 33b4cec9524df1b4bbf67fbb6a639acb, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::CasqueOuSimulateur
 --- !u!114 &230787361
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -23996,6 +24013,7 @@ MonoBehaviour:
   sousLesYeux: 0.5
   angleRecalage: 25
   douceur: 4
+  facteurEchelle: 0.5
 --- !u!114 &632742067
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -39439,6 +39457,7 @@ MonoBehaviour:
   sousLesYeux: 0.655
   angleRecalage: 25
   douceur: 4
+  facteurEchelle: 0.5
 --- !u!225 &973140444
 CanvasGroup:
   m_ObjectHideFlags: 0
@@ -39530,7 +39549,10 @@ PrefabInstance:
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
-    m_AddedComponents: []
+    m_AddedComponents:
+    - targetCorrespondingSourceObject: {fileID: 6598815579406187037, guid: 18ddb545287c546e19cc77dc9fbb2189, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 229329153}
   m_SourcePrefab: {fileID: 100100000, guid: 18ddb545287c546e19cc77dc9fbb2189, type: 3}
 --- !u!1 &976618776
 GameObject:
@@ -98175,15 +98197,15 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: -7303387078990165794, guid: 6896e7f270ce1ad458ca283ed779ec14, type: 3}
       propertyPath: m_LocalPosition.x
-      value: 110
+      value: 110.00001
       objectReference: {fileID: 0}
     - target: {fileID: -7303387078990165794, guid: 6896e7f270ce1ad458ca283ed779ec14, type: 3}
       propertyPath: m_LocalPosition.y
-      value: 144.4
+      value: 144.40004
       objectReference: {fileID: 0}
     - target: {fileID: -7303387078990165794, guid: 6896e7f270ce1ad458ca283ed779ec14, type: 3}
       propertyPath: m_LocalPosition.z
-      value: -3.359241
+      value: -55.471424
       objectReference: {fileID: 0}
     - target: {fileID: -7096775752336416562, guid: 6896e7f270ce1ad458ca283ed779ec14, type: 3}
       propertyPath: m_CastShadows
@@ -99033,6 +99055,18 @@ PrefabInstance:
       propertyPath: m_IsActive
       value: 0
       objectReference: {fileID: 0}
+    - target: {fileID: 1018702660817354731, guid: 6896e7f270ce1ad458ca283ed779ec14, type: 3}
+      propertyPath: m_LocalPosition.x
+      value: 130.67142
+      objectReference: {fileID: 0}
+    - target: {fileID: 1018702660817354731, guid: 6896e7f270ce1ad458ca283ed779ec14, type: 3}
+      propertyPath: m_LocalPosition.y
+      value: 90.85349
+      objectReference: {fileID: 0}
+    - target: {fileID: 1018702660817354731, guid: 6896e7f270ce1ad458ca283ed779ec14, type: 3}
+      propertyPath: m_LocalPosition.z
+      value: -55.471424
+      objectReference: {fileID: 0}
     - target: {fileID: 1049126881935508789, guid: 6896e7f270ce1ad458ca283ed779ec14, type: 3}
       propertyPath: m_CastShadows
       value: 0
@@ -99488,6 +99522,18 @@ PrefabInstance:
     - target: {fileID: 5989784705861336465, guid: 6896e7f270ce1ad458ca283ed779ec14, type: 3}
       propertyPath: m_IsActive
       value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 6031524431658622944, guid: 6896e7f270ce1ad458ca283ed779ec14, type: 3}
+      propertyPath: m_LocalPosition.x
+      value: 141.58122
+      objectReference: {fileID: 0}
+    - target: {fileID: 6031524431658622944, guid: 6896e7f270ce1ad458ca283ed779ec14, type: 3}
+      propertyPath: m_LocalPosition.y
+      value: 124.49203
+      objectReference: {fileID: 0}
+    - target: {fileID: 6031524431658622944, guid: 6896e7f270ce1ad458ca283ed779ec14, type: 3}
+      propertyPath: m_LocalPosition.z
+      value: -55.471424
       objectReference: {fileID: 0}
     - target: {fileID: 6356653399908558942, guid: 6896e7f270ce1ad458ca283ed779ec14, type: 3}
       propertyPath: m_CastShadows
