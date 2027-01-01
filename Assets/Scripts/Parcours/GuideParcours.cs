@@ -30,6 +30,8 @@ public class GuideParcours : MonoBehaviour
     public XRGrabInteractable boule;
     public PhareActivation phare;
     public Transform cibleLanterne;
+    [Tooltip("Déplacement du joueur : sait s'il est devant l'échelle, dessus ou en haut.")]
+    public NageurLocomotion nageur;
     public Transform boueePlonger;
     public Transform boueeRemonter;
     public AnimalDecouverte[] animaux;
@@ -108,6 +110,7 @@ public class GuideParcours : MonoBehaviour
     AnimalDecouverte vise;
     Transform viseurActif;
     float dernierSon = -10f;
+    string aideAffichee;
     IXRSelectInteractor derniereMain;
     float lacheeA = -10f;
 
@@ -130,7 +133,7 @@ public class GuideParcours : MonoBehaviour
         switch (e)
         {
             case Etape.Boule: return "Attrapez la boule lumineuse qui flotte sur l'eau.";
-            case Etape.Lanterne: return "Posez la boule dans la lanterne, au sommet du phare.";
+            case Etape.Lanterne: return "Montez par l'échelle et posez la boule dans la lanterne.";
             case Etape.Plonger: return trouves > 0 ? $"Replongez : il reste {total - trouves} {(total - trouves > 1 ? "animaux" : "animal")} à découvrir." : "Le phare brille ! Plongez pour découvrir la vie marine.";
             case Etape.Decouvrir: return $"Visez les animaux avec votre rayon pour les découvrir ({trouves}/{total}).";
             case Etape.Remonter: return "Les 4 animaux sont découverts ! Remontez à la surface.";
@@ -145,13 +148,33 @@ public class GuideParcours : MonoBehaviour
         switch (e)
         {
             case Etape.Boule: return "Visez la boule avec votre rayon, puis serrez la poignée (grip).";
-            case Etape.Lanterne: return "Gardez la boule en main et approchez-la de la lanterne : elle s'y place toute seule.";
+            case Etape.Lanterne: return "Gardez la boule en main et suivez la balise jusqu'au pied de l'échelle du phare.";
             case Etape.Plonger: return "Visez la bouée « Plonger » avec votre rayon et appuyez sur la gâchette.";
             case Etape.Decouvrir: return "Pointez votre manette vers un animal et gardez-le en visée un instant. Suivez la balise turquoise.";
             case Etape.Remonter: return "Visez la bouée « Remonter » et appuyez sur la gâchette, ou nagez vers le haut.";
             case Etape.RemonterAvant: return "Visez la bouée « Remonter » et appuyez sur la gâchette.";
             default: return "";
         }
+    }
+
+    public const string AideDevantEchelle = "Vous êtes devant l'échelle : poussez le joystick droit vers le haut (ou Page haut) pour monter.";
+    public const string AideSurEchelle = "Joystick droit vers le haut (ou Page haut) pour monter, vers le bas (ou Page bas) pour descendre.";
+    public const string AideBalcon = "Approchez la boule de la lanterne, puis relâchez la poignée : elle s'y place toute seule.";
+
+    /// <summary>Aide de l'étape, adaptée à l'endroit où se trouve le joueur (échelle, balcon).</summary>
+    string AideCourante()
+    {
+        if (nageur != null && nageur.EnSurface)
+        {
+            if (EtapeActuelle == Etape.Lanterne)
+            {
+                if (nageur.EtatActuel == NageurLocomotion.Etat.Echelle) return AideSurEchelle;
+                if (nageur.EtatActuel == NageurLocomotion.Etat.Balcon) return AideBalcon;
+                if (nageur.DevantEchelle) return AideDevantEchelle;
+            }
+            else if (nageur.EtatActuel == NageurLocomotion.Etat.Echelle) return AideSurEchelle;
+        }
+        return Aide(EtapeActuelle);
     }
 
     /// <summary>Sous-titre de la voix d'une étape : exactement les paroles enregistrées.</summary>
@@ -232,6 +255,7 @@ public class GuideParcours : MonoBehaviour
                 Physics.SyncTransforms();
             }
         }
+        if (nageur != null) nageur.Reinitialiser();   // plus sur l'échelle ni sur le balcon
         if (carteAnimal) carteAnimal.SetActive(false);
         if (balise) balise.Cacher();
         Afficher(panneauFin, false);
@@ -344,7 +368,7 @@ public class GuideParcours : MonoBehaviour
         int num = Numero(EtapeActuelle);
         if (texteEtape) texteEtape.text = num > 0 ? $"ÉTAPE {num}/4" : "";
         if (texteObjectif) texteObjectif.text = Objectif(EtapeActuelle, n, total);
-        if (texteAide) { texteAide.text = Aide(EtapeActuelle); texteAide.alpha = 0.75f; }
+        if (texteAide) { texteAide.text = aideAffichee = AideCourante(); texteAide.alpha = 0.75f; }
     }
 
     void Update()
@@ -366,6 +390,10 @@ public class GuideParcours : MonoBehaviour
         Changer(e);
 
         if (EtapeActuelle == Etape.Decouvrir) Viser();
+
+        // -------- aide selon l'endroit (pied de l'échelle, montée, balcon)
+        string aide = AideCourante();
+        if (texteAide && aide != aideAffichee) { aideAffichee = aide; texteAide.text = aide; }
 
         // -------- balise et flèche
         Transform cible = CibleActuelle();
@@ -389,7 +417,6 @@ public class GuideParcours : MonoBehaviour
         if (Time.time > dernierProgres + delaiAide)
         {
             dernierProgres = Time.time;
-            if (texteAide) texteAide.text = Aide(EtapeActuelle);
             blink = true;
             if (voixAvecAide && !VoixEnCours && fileVoix.Count == 0) VoixEtape(EtapeActuelle, 0f);
             AideRepetee?.Invoke(EtapeActuelle);
@@ -407,7 +434,10 @@ public class GuideParcours : MonoBehaviour
         switch (EtapeActuelle)
         {
             case Etape.Boule: return boule ? boule.transform : null;
-            case Etape.Lanterne: return cibleLanterne;
+            case Etape.Lanterne:
+                // le bas de l'échelle d'abord, rien pendant la montée (la colonne gênerait la vue), puis la lanterne
+                if (nageur == null || !nageur.EnSurface || nageur.EtatActuel == NageurLocomotion.Etat.Balcon) return cibleLanterne;
+                return nageur.EtatActuel == NageurLocomotion.Etat.Echelle ? null : nageur.echellePhare.pied;
             case Etape.Plonger: return boueePlonger;
             case Etape.Remonter:
             case Etape.RemonterAvant: return boueeRemonter;

@@ -5,11 +5,14 @@ using UnityEngine.XR.Interaction.Toolkit.Inputs.Simulation;
 using UnityEngine.XR.Interaction.Toolkit.Locomotion.Movement;
 
 /// <summary>
-/// Nage libre (sans gravité) :
+/// Sous l'eau, nage libre (sans gravité) :
 /// - joystick droit haut/bas : monter / descendre (gauche/droite reste la rotation XRI) ;
 /// - clavier : flèches ou pavé numérique 8/4/5/6 pour bouger, Page haut / Début / 9 pour monter,
 ///   Page bas / Fin / 3 pour descendre ;
 /// - accélération progressive : Maj droite, 0 du pavé numérique ou clic du joystick gauche.
+/// En surface, on marche à la hauteur du ponton : impossible de monter, sauf par l'échelle du phare (EchellePhare).
+/// Devant elle, les mêmes commandes haut/bas font monter et descendre, à vitesse fixe, d'une seule main.
+/// Quitter l'échelle en hauteur fait redescendre doucement. A côté du ponton, on peut descendre dans l'eau.
 /// Tous les déplacements passent par le CharacterController : on ne traverse pas les colliders.
 /// Les flèches et Page haut/bas du XR Device Simulator sont coupées pendant que ce script est actif
 /// (comme le faisait KeyboardCameraMove), puis rendues à la désactivation.
@@ -25,6 +28,10 @@ public class NageurLocomotion : MonoBehaviour
     [Tooltip("Repère pour la vitesse limitée près du phare.")]
     public Transform lighthouse;
 
+    [Tooltip("Dit si le joueur est en surface ou sous l'eau.")]
+    public PlongeeSurface plongee;
+    public EchellePhare echellePhare;
+
     [Header("Vitesses (m/s ressentis, multipliées par l'échelle du XR Origin)")]
     public float baseSpeed = 2.5f;
     [Tooltip("Vitesse max en accélérant près du phare.")]
@@ -39,6 +46,34 @@ public class NageurLocomotion : MonoBehaviour
     [Header("Joystick droit")]
     [Range(0f, 0.9f)] public float deadZone = 0.25f;
 
+    [Header("Surface (m/s ressentis)")]
+    [Tooltip("Descente quand on quitte l'échelle en hauteur.")]
+    public float vitesseDescenteDouce = 1.5f;
+    [Tooltip("Marche sur le balcon.")]
+    public float vitesseBalcon = 1.2f;
+    [Tooltip("Recentrage sur l'échelle pendant la montée.")]
+    public float vitesseRecentrage = 2f;
+    [Tooltip("Hauteur maximale de la tête au-dessus des pieds (m) : empêche le casque simulé de s'envoler.")]
+    public float teteMax = 2.3f;
+
+    public enum Etat { Libre, Echelle, Balcon }
+    public Etat EtatActuel { get; private set; } = Etat.Libre;
+    /// <summary>Vrai au-dessus de l'eau (règles de l'échelle actives).</summary>
+    public bool EnSurface => plongee != null && echellePhare != null && plongee.EnSurface;
+    /// <summary>Hauteur (monde) des pieds quand on marche sur le ponton.</summary>
+    public float HauteurSol => plongee.positionSurface.y;
+    /// <summary>Vrai si l'on peut prendre l'échelle ici.</summary>
+    public bool DevantEchelle => EnSurface && EtatActuel == Etat.Libre && Tete != null && echellePhare.APortee(Tete.position);
+
+    Transform Tete => head != null ? head : (Camera.main != null ? Camera.main.transform : null);
+    float chemin;                 // mètres parcourus sur l'échelle
+    float plafond;                // hauteur que le joueur ne peut plus dépasser
+    Vector3 dernierePosition;
+    bool surfaceAvant;
+    float pasOrigine, penteOrigine;
+    Transform decalageCamera;
+    float correctionTete;
+
     InputAction moveKeys, upKeys, downKeys, boostAction, rightStick;
     CharacterController controller;
     float boost; // 0..1, progressif
@@ -47,6 +82,7 @@ public class NageurLocomotion : MonoBehaviour
     void Awake()
     {
         controller = GetComponent<CharacterController>();
+        pasOrigine = controller.stepOffset; penteOrigine = controller.slopeLimit;
 
         moveKeys = new InputAction("Nage Clavier", InputActionType.Value, expectedControlType: "Vector2");
         moveKeys.AddCompositeBinding("2DVector")
@@ -93,7 +129,7 @@ public class NageurLocomotion : MonoBehaviour
 
     void Update()
     {
-        var cam = head != null ? head : (Camera.main != null ? Camera.main.transform : null);
+        var cam = Tete;
         if (cam == null) return;
 
         // Accélération progressive
@@ -119,9 +155,130 @@ public class NageurLocomotion : MonoBehaviour
             v += Mathf.Sign(rs.y) * Mathf.InverseLerp(deadZone, 1f, Mathf.Abs(rs.y));
         v = Mathf.Clamp(v, -1f, 1f);
 
+        if (EnSurface) { DeplacerEnSurface(cam.position, move, v, speed, scale); return; }
+
         Vector3 velocity = (move + Vector3.up * v) * speed * scale;
         if (velocity.sqrMagnitude > 1e-6f)
             controller.Move(velocity * Time.deltaTime);
+    }
+
+    // ---------------------------------------------------------------- surface
+    void DeplacerEnSurface(Vector3 tete, Vector3 move, float v, float speed, float u)
+    {
+        float dt = Time.deltaTime, y = transform.position.y;
+        if (EtatActuel == Etat.Libre && v > 0.1f && echellePhare.APortee(tete) && y > HauteurSol - 0.5f * u)
+        {
+            EtatActuel = Etat.Echelle;
+            chemin = Mathf.Clamp((y - HauteurSol) / u, 0f, echellePhare.Montee);
+        }
+        else if (EtatActuel == Etat.Balcon && v < -0.3f && echellePhare.EnHaut(tete, out float place))
+        {
+            EtatActuel = Etat.Echelle;
+            chemin = place;
+        }
+
+        switch (EtatActuel)
+        {
+            case Etat.Libre:
+            {
+                float dy = 0f, reste = HauteurSol - y;
+                if (reste < -0.001f * u) dy = Mathf.Max(reste, -vitesseDescenteDouce * u * dt);       // en l'air : descente douce
+                else if (v < 0f) dy = v * speed * u * dt;                                              // dans l'eau, à côté du ponton
+                else if (v > 0f && reste > 0f) dy = Mathf.Min(reste, v * speed * u * dt);              // remonter jusqu'au ponton, pas plus
+                Vector3 d = move * speed * u * dt + Vector3.up * dy;
+                if (d.sqrMagnitude > 1e-8f) controller.Move(d);
+                break;
+            }
+            case Etat.Echelle:
+            {
+                bool bouge = Mathf.Abs(v) > 0.05f;
+                if (leftStickMove != null) leftStickMove.moveSpeed = bouge ? 0f : 1f;
+                chemin = Mathf.Clamp(chemin + v * echellePhare.Vitesse * dt, 0f, echellePhare.Longueur);
+                Vector3 ecart = echellePhare.Point(chemin) - tete; ecart.y = 0f;
+                Vector3 d = bouge ? Vector3.ClampMagnitude(ecart, vitesseRecentrage * u * dt) : move * u * dt;
+                float maxY = 1.15f * echellePhare.Vitesse * u * dt;
+                d.y = Mathf.Clamp(HauteurSol + Mathf.Min(chemin, echellePhare.Montee) * u - y, -maxY, maxY);
+                controller.Move(d);
+                if (chemin <= 0f && v < 0f) EtatActuel = Etat.Libre;
+                else if (chemin >= echellePhare.Longueur || (!bouge && chemin > echellePhare.Montee + 0.35f)) EtatActuel = Etat.Balcon;
+                else if (ecart.magnitude > echellePhare.ecartMax * u) EtatActuel = Etat.Libre;         // on a quitté l'échelle
+                break;
+            }
+            case Etat.Balcon:
+                if (leftStickMove != null) leftStickMove.moveSpeed = vitesseBalcon;
+                controller.Move(move * vitesseBalcon * u * dt);
+                break;
+        }
+    }
+
+    /// <summary>Retour à l'état de départ (Recommencer, transition surface / fond).</summary>
+    public void Reinitialiser()
+    {
+        EtatActuel = Etat.Libre;
+        chemin = 0f;
+        dernierePosition = transform.position;
+        if (plongee != null) plafond = Mathf.Max(HauteurSol, transform.position.y);
+    }
+
+    // Après tous les déplacements de l'image (clavier, joystick gauche XRI) : personne ne monte hors de l'échelle.
+    void LateUpdate()
+    {
+        bool surface = EnSurface;
+        if (surface != surfaceAvant)
+        {
+            surfaceAvant = surface;
+            controller.stepOffset = surface ? 0f : pasOrigine;
+            controller.slopeLimit = surface ? 0f : penteOrigine;
+            Reinitialiser();
+        }
+        LimiterTete(surface);
+        if (!surface) return;
+
+        Vector3 p = transform.position;
+        float u = echellePhare.Unite;
+        if (EtatActuel == Etat.Balcon)
+        {
+            var tete = Tete;
+            if (tete != null) { Vector3 c = echellePhare.LimiterBalcon(tete.position) - tete.position; p.x += c.x; p.z += c.z; }
+            p.y = HauteurSol + echellePhare.Montee * u;
+        }
+        if (EtatActuel != Etat.Libre) plafond = p.y;
+        else
+        {
+            plafond = Mathf.Max(HauteurSol, Mathf.Min(plafond, dernierePosition.y));
+            if (p.y > plafond + 0.005f * u)
+            {
+                // Poussé vers le haut par une pente : on garde la hauteur, ou on n'avance pas si la place est prise.
+                p.y = plafond;
+                if (Occupe(p)) p = dernierePosition;
+            }
+        }
+        if (p != transform.position) { transform.position = p; Physics.SyncTransforms(); }
+        dernierePosition = p;
+    }
+
+    bool Occupe(Vector3 position)
+    {
+        float u = transform.lossyScale.y, r = controller.radius * u;
+        Vector3 centre = position + transform.rotation * (controller.center * u);
+        Vector3 demi = Vector3.up * Mathf.Max(0f, controller.height * 0.5f * u - r);
+        foreach (var c in Physics.OverlapCapsule(centre - demi, centre + demi, r, ~0, QueryTriggerInteraction.Ignore))
+            if (c != controller && !Physics.GetIgnoreCollision(c, controller)) return true;
+        return false;
+    }
+
+    // Le casque simulé (touches Q / E) pourrait s'élever jusqu'à la lanterne : la tête reste à hauteur d'homme.
+    void LimiterTete(bool surface)
+    {
+        var tete = Tete;
+        if (tete == null) return;
+        if (decalageCamera == null) decalageCamera = tete.parent;
+        if (decalageCamera == null || decalageCamera == transform) return;
+        float hauteur = transform.InverseTransformPoint(tete.position).y + correctionTete;
+        float voulue = surface ? Mathf.Max(0f, hauteur - teteMax) : 0f;
+        if (Mathf.Approximately(voulue, correctionTete)) return;
+        decalageCamera.localPosition += Vector3.up * (correctionTete - voulue);
+        correctionTete = voulue;
     }
 
 #pragma warning disable CS0618 // XRDeviceSimulator est le simulateur utilisé dans cette scène

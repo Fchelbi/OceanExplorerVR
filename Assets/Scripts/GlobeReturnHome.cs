@@ -30,6 +30,10 @@ public class GlobeReturnHome : MonoBehaviour
     [Tooltip("Durée du retour, en secondes.")]
     public float returnDuration = 1.5f;
 
+    [Header("Obstacles ignorés")]
+    [Tooltip("Décors que la boule traverse (phare, échelle, ponton) : elle ne s'y coince ni tenue, ni en revenant.")]
+    public Transform[] sansCollision;
+
     enum State { Floating, Held, Dropped, Returning }
 
     Rigidbody body;
@@ -77,6 +81,12 @@ public class GlobeReturnHome : MonoBehaviour
         var myCollider = GetComponent<Collider>();
         foreach (var cc in FindObjectsByType<CharacterController>())
             if (myCollider != null) Physics.IgnoreCollision(myCollider, cc, true);
+
+        if (myCollider != null && sansCollision != null)
+            foreach (var racine in sansCollision)
+                if (racine != null)
+                    foreach (var c in racine.GetComponentsInChildren<Collider>(true))
+                        if (!c.isTrigger && c != myCollider) Physics.IgnoreCollision(myCollider, c, true);   // le Socket (trigger) reste actif
 
         transform.position = FloatTarget();
         body.position = transform.position;

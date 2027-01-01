@@ -36,6 +36,8 @@ public static class DecorDetaille
     }
     public static Material Existant(string nom) => AssetDatabase.LoadAssetAtPath<Material>(Phare + nom + ".mat");
 
+    static Material Decor(string nom) => AssetDatabase.LoadAssetAtPath<Material>($"{Dossier}/{nom}.mat");   // sans changer ses réglages
+
     /// <summary>Crée (ou remplace) l'enfant "nom" de parent avec ce maillage, enregistré comme asset.</summary>
     public static GameObject Poser(Transform parent, string nom, Mesh mesh, Material[] mats, bool statique, bool ombres = true)
     {
@@ -119,6 +121,7 @@ public static class DecorDetaille
         }
         for (int i = 0; i < SEG; i++)
         {
+            if (i == 1) continue;   // ouverture en face de l'échelle (porte + 22,5°), voir ConstruireEchelle
             m.Poutre(2, haut[i], haut[(i + 1) % SEG], 0.09f, 0.06f, Vector3.up);
             m.Poutre(2, milieu[i], milieu[(i + 1) % SEG], 0.04f, 0.04f, Vector3.up);
         }
@@ -371,8 +374,146 @@ public static class DecorDetaille
         var groupe = phare.Find("Rocher");
         Poser(groupe, "Rocher détaillé", mesh, mats, true);
         foreach (var n in new[] { "Rocher Base", "Rocher Bloc 1", "Rocher Bloc 2", "Rocher Bloc 3" }) Desactiver(groupe.Find(n));
+        CollisionsRocher(groupe, mesh);
         EditorSceneManager.MarkSceneDirty(phare.gameObject.scene);
         return tris;
+    }
+
+    [MenuItem("OceanExplorer/Décor/3b - Collisions du rocher")]
+    public static void MenuCollisionsRocher()
+    {
+        var p = GameObject.Find("Phare"); if (!p) return;
+        var groupe = p.transform.Find("Rocher");
+        CollisionsRocher(groupe, groupe.Find("Rocher détaillé").GetComponent<MeshFilter>().sharedMesh);
+        EditorSceneManager.MarkSceneDirty(p.scene);
+    }
+
+    /// <summary>
+    /// Un collider convexe (plein : on ne peut pas se retrouver coincé dedans) par masse de pierre visible.
+    /// Les anciens colliders capsule / sphères dépassaient de plus d'un mètre et barraient l'accès à la tour : désactivés.
+    /// Le maillage commence par les 6 masses, dans l'ordre de ConstruireRocher (facettes : 3 sommets par triangle).
+    /// </summary>
+    static void CollisionsRocher(Transform groupe, Mesh visuel)
+    {
+        foreach (var n in new[] { "Rocher Base", "Rocher Bloc 1", "Rocher Bloc 2", "Rocher Bloc 3" })
+        {
+            var t = groupe.Find(n); var ancien = t ? t.GetComponent<Collider>() : null;
+            if (ancien) { Undo.RecordObject(ancien, "Collisions du rocher"); ancien.enabled = false; }
+        }
+        var vieux = groupe.Find("Collisions du rocher"); if (vieux) Undo.DestroyObjectImmediate(vieux.gameObject);
+        var go = new GameObject("Collisions du rocher"); go.transform.SetParent(groupe, false); go.layer = groupe.gameObject.layer;
+        Undo.RegisterCreatedObjectUndo(go, "Collisions du rocher");
+        var sommets = visuel.vertices; int debut = 0;
+        int[] tris = { 1280, 320, 320, 320, 320, 320 };
+        for (int k = 0; k < tris.Length; k++)
+        {
+            var pts = new List<Vector3>(); var idx = new List<int>(); var vus = new Dictionary<Vector3, int>();
+            for (int i = 0; i < tris[k] * 3; i++)
+            {
+                var s = sommets[debut + i];
+                if (!vus.TryGetValue(s, out int j)) { j = pts.Count; pts.Add(s); vus[s] = j; }
+                idx.Add(j);
+            }
+            debut += tris[k] * 3;
+            var mesh = new Mesh { name = "CollisionRocher" + (k + 1) };
+            mesh.SetVertices(pts); mesh.SetTriangles(idx, 0); mesh.RecalculateBounds();
+            string p = $"{Dossier}/{mesh.name}.asset";
+            if (AssetDatabase.LoadAssetAtPath<Mesh>(p) != null) AssetDatabase.DeleteAsset(p);
+            AssetDatabase.CreateAsset(mesh, p);
+            var mc = go.AddComponent<MeshCollider>(); mc.convex = true; mc.sharedMesh = mesh;
+        }
+    }
+
+    // ================================================================ ÉCHELLE
+    [MenuItem("OceanExplorer/Décor/6 - Échelle du phare")]
+    public static void MenuEchelle() { var p = GameObject.Find("Phare"); if (p) Debug.Log("Échelle : " + ConstruireEchelle(p.transform, new Vector3(7886f, 6730f, -2800f)) + " triangles"); }
+
+    /// <summary>
+    /// Échelle du pied du phare au balcon, à gauche de la porte vue du ponton : montants, barreaux, fixations à la tour,
+    /// plateforme d'arrivée dans l'ouverture de la rambarde, passerelle en planches depuis le bout du ponton.
+    /// </summary>
+    public static int ConstruireEchelle(Transform phare, Vector3 vers)
+    {
+        // 0 métal sombre (rambarde), 1 rouge, 2 planches, 3 bois foncé, 4 laiton, 5 métal clair (barreaux bien visibles)
+        var mats = new[]
+        {
+            Existant("MetalSombre"), Existant("PhareRouge"), Decor("BoisPlanche"), Decor("BoisFonce"), Decor("Laiton"),
+            Mat("MetalEchelle", new Color(0.93f, 0.9f, 0.82f), 0.4f, 0.1f),
+        };
+        var m = new MaillageLowPoly(mats.Length);
+        Vector3 loc = phare.InverseTransformPoint(vers);
+        float porte = Mathf.Atan2(loc.x, loc.z) * Mathf.Rad2Deg, angle = porte + 22.5f;
+        const float rEch = 3.2f, demi = 0.27f, pied = 0.3f, balcon = 11.2f, bout = 3.1f, demiPl = 0.488f;
+        float RTour(float y) => Mathf.Lerp(1.85f, 1.42f, (y - 1f) / 9.8f);
+
+        // ---- passerelle, dans l'axe du ponton
+        m.M = Matrix4x4.Rotate(Quaternion.Euler(0, porte, 0));
+        const float px0 = 0.36f, px1 = 2.0f, pz0 = 2.78f, pz1 = 3.86f;
+        int nb = 7; float pas = (px1 - px0) / nb;
+        for (int i = 0; i < nb; i++)
+            m.Pave(2, new Vector3(px0 + pas * (i + 0.5f), pied - 0.03f, (pz0 + pz1) * 0.5f + (i % 2 == 0 ? 0.012f : -0.012f)), new Vector3(pas - 0.022f, 0.06f, pz1 - pz0));
+        foreach (float z in new[] { pz0 + 0.14f, pz1 - 0.14f })
+            m.Pave(3, new Vector3((px0 + px1) * 0.5f, pied - 0.13f, z), new Vector3(px1 - px0, 0.14f, 0.1f));
+        foreach (float x in new[] { px0 + 0.1f, px1 - 0.06f })
+            foreach (float z in new[] { pz0 + 0.1f, pz1 - 0.06f })
+                m.Cylindre(3, new Vector3(x, -2.0f, z), new Vector3(x, pied - 0.06f, z), 0.07f, 8);
+
+        // ---- échelle
+        m.M = Matrix4x4.Rotate(Quaternion.Euler(0, angle, 0));
+        const float hautMontant = 12.25f;
+        foreach (float x in new[] { -demi, demi })
+        {
+            m.Poutre(1, new Vector3(x, pied, rEch), new Vector3(x, hautMontant, rEch), 0.07f, 0.1f, Vector3.forward);
+            m.Pave(0, new Vector3(x, pied + 0.03f, rEch), new Vector3(0.16f, 0.06f, 0.2f));              // patin
+            // main courante : du haut du montant à la rambarde
+            m.Poutre(0, new Vector3(x, hautMontant - 0.03f, rEch), new Vector3(Mathf.Sign(x) * demiPl, 12.12f, bout - 0.04f), 0.05f, 0.05f, Vector3.up);
+        }
+        for (float y = pied + 0.3f; y < balcon - 0.05f; y += 0.303f)
+            m.Cylindre(5, new Vector3(-demi, y, rEch), new Vector3(demi, y, rEch), 0.028f, 6);
+        // ---- fixations : deux bras, une entretoise et une jambe de force, tous les 2 m (au-dessus de la porte)
+        foreach (float y in new[] { 3.7f, 5.8f, 7.9f, 9.9f })
+        {
+            float rt = RTour(y) * 0.98f - 0.04f, rb = RTour(y - 0.7f) * 0.98f - 0.04f;
+            foreach (float x in new[] { -demi, demi })
+            {
+                m.Poutre(0, new Vector3(x, y, rt), new Vector3(x, y, rEch), 0.05f, 0.05f, Vector3.up);
+                m.Poutre(0, new Vector3(x, y - 0.7f, rb), new Vector3(x, y, rEch - 0.25f), 0.04f, 0.04f, Vector3.up);
+                m.Pave(0, new Vector3(x, y, rt + 0.05f), new Vector3(0.14f, 0.2f, 0.06f));                 // platine
+                m.Pave(4, new Vector3(x, y, rEch), new Vector3(0.1f, 0.09f, 0.13f));                        // collier
+            }
+            m.Poutre(0, new Vector3(-demi, y, 2.4f), new Vector3(demi, y, 2.4f), 0.04f, 0.04f, Vector3.up);
+        }
+        // ---- plateforme d'arrivée : plancher, rambardes des deux côtés, consoles
+        m.Pave(0, new Vector3(0, balcon - 0.1f, (2.4f + bout) * 0.5f), new Vector3(demiPl * 2f + 0.06f, 0.196f, bout - 2.4f));
+        m.Pave(4, new Vector3(0, balcon - 0.03f, bout + 0.005f), new Vector3(demi * 2f, 0.06f, 0.03f));     // nez de marche
+        foreach (float x in new[] { -demiPl, demiPl })
+        {
+            m.Pave(0, new Vector3(x, 11.66f, bout - 0.04f), new Vector3(0.06f, 0.92f, 0.06f));
+            m.Poutre(0, new Vector3(x, 12.12f, 2.452f), new Vector3(x, 12.12f, bout - 0.01f), 0.09f, 0.06f, Vector3.up);
+            m.Poutre(0, new Vector3(x, 11.68f, 2.452f), new Vector3(x, 11.68f, bout - 0.01f), 0.04f, 0.04f, Vector3.up);
+            m.Poutre(0, new Vector3(x * 0.8f, 10.1f, RTour(10.1f) * 0.98f - 0.04f), new Vector3(x * 0.8f, 11.02f, bout - 0.12f), 0.07f, 0.07f, Vector3.up);
+        }
+        m.M = Matrix4x4.identity;
+
+        var mesh = m.Construire("EchellePhareDetaille");
+        var go = Poser(phare, "Échelle du phare", mesh, mats, true);
+
+        // ---- colliders simples et script
+        GameObject Boite(string nom, float ang, Vector3 c, Vector3 s)
+        {
+            var b = new GameObject(nom); b.transform.SetParent(go.transform, false); b.layer = go.layer;
+            b.transform.localRotation = Quaternion.Euler(0, ang, 0);
+            var bc = b.AddComponent<BoxCollider>(); bc.center = c; bc.size = s; return b;
+        }
+        Boite("Collision passerelle", porte, new Vector3((px0 + px1) * 0.5f, pied - 0.06f, (pz0 + pz1) * 0.5f), new Vector3(px1 - px0, 0.12f, pz1 - pz0));
+        Boite("Collision échelle", angle, new Vector3(0, (pied + balcon) * 0.5f - 0.05f, rEch), new Vector3(demi * 2f + 0.07f, balcon - pied - 0.1f, 0.1f));
+        Boite("Collision plateforme", angle, new Vector3(0, balcon - 0.1f, (2.4f + bout) * 0.5f), new Vector3(demiPl * 2f, 0.2f, bout - 2.4f));
+        var repere = new GameObject("Pied de l'échelle"); repere.transform.SetParent(go.transform, false);
+        repere.transform.localPosition = Quaternion.Euler(0, angle, 0) * new Vector3(0, pied + 0.5f, rEch);
+        var e = go.AddComponent<EchellePhare>();
+        e.angle = angle; e.hauteurPied = pied; e.hauteurBalcon = balcon; e.pied = repere.transform;
+        EditorSceneManager.MarkSceneDirty(phare.gameObject.scene);
+        return m.Triangles;
     }
 
     // ================================================================ BOUÉES
