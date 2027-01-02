@@ -36,7 +36,8 @@ public class SousTitres : MonoBehaviour
 
     void Update()
     {
-        float voulu = Suspendu || !ReglagesJeu.SousTitres ? 0f : cible;
+        if (Suspendu) { groupe.alpha = 0f; return; }   // menu ouvert : rien derrière les pages
+        float voulu = !ReglagesJeu.SousTitres ? 0f : cible;
         groupe.alpha = Mathf.MoveTowards(groupe.alpha, voulu, Time.unscaledDeltaTime / Mathf.Max(0.01f, dureeFondu));
     }
 }

@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using TMPro;
 using UnityEngine;
 using UnityEngine.InputSystem;
+using UnityEngine.Rendering;
 using UnityEngine.UI;
 using UnityEngine.XR.Interaction.Toolkit.Filtering;
 using UnityEngine.XR.Interaction.Toolkit.Inputs.Simulation;
@@ -19,7 +20,8 @@ using UnityEngine.XR.Interaction.Toolkit.UI;
 /// - Avec un casque : il reste face au joueur (PanneauSuivi), même taille ressentie aux deux échelles ; rayon et gâchette.
 /// - Sans casque : il est affiché par-dessus l'image, centré, et occupe environ 80 % de sa hauteur ; on clique à la souris. Le
 ///   simulateur XR est coupé (ni souris ni clavier), les manettes restent visibles mais figées, sans rayon ; tout revient en jeu.
-/// Pendant le jeu, le bouton Menu de la manette gauche ou la touche P l'ouvre et le referme.
+/// Pendant le jeu, deux icônes restent visibles : Pause (bouton Menu de la manette gauche, touche P) et Paramètres (touche F).
+/// Sans casque elles sont en haut à droite de l'écran ; avec un casque, sur un petit panneau au-dessus de la manette gauche.
 /// Tant qu'il est ouvert, le temps du jeu est arrêté (Time.timeScale = 0) : décor figé et légèrement assombri,
 /// parcours en pause. Le casque, les manettes, les rayons et le menu suivent le temps réel. Le joueur ne se déplace pas
 /// et les rayons n'agissent plus sur la boule ni sur les bouées. A placer sur l'objet du GuideParcours.
@@ -27,13 +29,15 @@ using UnityEngine.XR.Interaction.Toolkit.UI;
 [DefaultExecutionOrder(50)]   // son Start passe après ceux du décor, du guide et du fondu noir
 public class MenuPrincipal : MonoBehaviour
 {
-    public enum Page { Aucune, Titre, Menu, Parametres, Quitter }
+    public enum Page { Aucune, Titre, Menu, Parametres, Quitter, Pause, Recommencer }
 
     [Serializable]
     public class PanneauPage
     {
         public Page page;
         public CanvasGroup groupe;
+        [Tooltip("Taille du panneau pour cette page (les textes gardent la même taille à l'écran).")]
+        public Vector2 taille = new Vector2(1500f, 900f);
     }
 
     [Header("Monde")]
@@ -65,6 +69,19 @@ public class MenuPrincipal : MonoBehaviour
     public Button voixMoins, voixPlus, effetsMoins, effetsPlus, sousTitres, rotation, retour;
     public Slider curseurVoix, curseurEffets;   // 0 à 10
     public Button oui, non;
+    public Button reprendre, pauseRecommencer, pauseQuitter;          // page Pause
+    public Button ouiRecommencer, nonRecommencer;
+
+    [Header("Icônes pendant la partie")]
+    [Tooltip("Petit panneau des deux icônes, enfant du XR Origin.")]
+    public Canvas icones;
+    public Button iconePause, iconeParametres;
+    public TMP_Text legendePause, legendeParametres;
+    public Transform manetteGauche;
+    [Tooltip("Avec un casque : place du panneau au-dessus de la manette gauche (m).")]
+    public Vector3 auDessusManette = new Vector3(0f, 0.15f, 0.02f);
+    [Tooltip("Sans casque : la vue tourne en gardant le clic droit enfoncé, le curseur reste libre le reste du temps. Décoché : elle tourne à chaque mouvement de souris.")]
+    public bool regarderClicDroit = true;
 
     [Header("Textes qui changent")]
     public TMP_Text texteJouer;
@@ -82,16 +99,21 @@ public class MenuPrincipal : MonoBehaviour
 
     CanvasGroup groupePanneau;
     Coroutine transition;
-    InputAction actionMenu;
+    InputAction actionMenu, actionParametres;
+    Page origine = Page.Menu;   // où ramènent « Retour » et « Non » (Aucune : dans la partie)
     readonly List<LocomotionProvider> bloques = new List<LocomotionProvider>();
     bool joueurBloque;
     bool souris;          // sans casque : clic direct à la souris
     Canvas ecran;         // sans casque : porte le panneau par-dessus l'image
     readonly List<Renderer> rayonsCaches = new List<Renderer>();
-    CursorLockMode verrouAvant;
-    bool curseurAvant;
+    Canvas ecranIcones;
+    List<Material> matieresIcones;
+    bool iconesDevant;
+    bool sourisAuSimulateur;   // sans casque, en jeu : la souris sert à regarder ou à bouger une main
+    Vector2 curseurAvant;
     Coroutine gachetteEnAttente;
     MaterialPropertyBlock bloc;
+    static readonly int ZTestId = Shader.PropertyToID("unity_GUIZTestMode");
     static readonly int AlphaId = Shader.PropertyToID("_Alpha");
 
     // ---------------------------------------------------------------- cycle
@@ -103,27 +125,48 @@ public class MenuPrincipal : MonoBehaviour
         souris = !CasqueOuSimulateur.VraiCasque();
         panneau.GetComponent<PanneauSuivi>().enabled = !souris;
         panneau.GetComponent<GraphicRaycaster>().enabled = souris;
+        if (!souris) icones.worldCamera = Camera.main;
+        icones.GetComponent<GraphicRaycaster>().enabled = souris;
         if (souris) PoserSurEcran();
         actionMenu = new InputAction("Menu", InputActionType.Button);
         actionMenu.AddBinding("<XRController>{LeftHand}/{MenuButton}");
         actionMenu.AddBinding("<XRController>{LeftHand}/menu");
         actionMenu.AddBinding("<Keyboard>/p");   // libre dans le jeu et dans le simulateur, même place en AZERTY et QWERTY
+        actionParametres = new InputAction("Parametres", InputActionType.Button, "<Keyboard>/f");   // libre aussi
+        legendePause.text = souris ? "Touche P" : "Pause";
+        legendeParametres.text = souris ? "Touche F" : "Paramètres";
+        icones.gameObject.SetActive(false);
     }
 
-    void OnEnable() { actionMenu.Enable(); actionMenu.performed += OnToucheMenu; }
-    void OnDisable() { actionMenu.performed -= OnToucheMenu; actionMenu.Disable(); }
-    void OnDestroy() { Ouvert = false; Figer(false); actionMenu.Dispose(); }
+    void OnEnable()
+    {
+        actionMenu.Enable(); actionMenu.performed += OnToucheMenu;
+        actionParametres.Enable(); actionParametres.performed += OnToucheParametres;
+    }
+    void OnDisable()
+    {
+        actionMenu.performed -= OnToucheMenu; actionMenu.Disable();
+        actionParametres.performed -= OnToucheParametres; actionParametres.Disable();
+    }
+    void OnDestroy() { if (matieresIcones != null) foreach (var m in matieresIcones) Destroy(m); Ouvert = false; Figer(false); actionMenu.Dispose(); actionParametres.Dispose(); }
 
     void Start()
     {
         Brancher(commencer, () => { guide.CouperVoix(); Aller(Page.Menu); });   // la voix d'accueil s'arrête tout de suite
         Brancher(jouer, Jouer);
-        Brancher(recommencer, () => Fermer(guide.Recommencer));
-        Brancher(parametres, () => Aller(Page.Parametres));
-        Brancher(quitter, () => Aller(Page.Quitter));
-        Brancher(retour, () => Aller(Page.Menu));
-        Brancher(non, () => Aller(Page.Menu));
+        Brancher(recommencer, () => AllerDepuis(Page.Recommencer, Page.Menu));
+        Brancher(parametres, () => AllerDepuis(Page.Parametres, Page.Menu));
+        Brancher(quitter, () => AllerDepuis(Page.Quitter, Page.Menu));
+        Brancher(reprendre, () => Fermer(null));
+        Brancher(pauseRecommencer, () => AllerDepuis(Page.Recommencer, Page.Pause));
+        Brancher(pauseQuitter, () => AllerDepuis(Page.Quitter, Page.Pause));
+        Brancher(ouiRecommencer, () => Fermer(guide.Recommencer));
+        Brancher(nonRecommencer, Revenir);
+        Brancher(retour, Revenir);
+        Brancher(non, Revenir);
         Brancher(oui, Quitter);
+        Brancher(iconePause, OuvrirPause);
+        Brancher(iconeParametres, OuvrirParametres);
         Brancher(voixMoins, () => ReglagesJeu.VolumeVoix = Pas(ReglagesJeu.VolumeVoix, -1));
         Brancher(voixPlus, () => ReglagesJeu.VolumeVoix = Pas(ReglagesJeu.VolumeVoix, 1));
         Brancher(effetsMoins, () => ReglagesJeu.VolumeEffets = Pas(ReglagesJeu.VolumeEffets, -1));
@@ -182,12 +225,44 @@ public class MenuPrincipal : MonoBehaviour
     // ---------------------------------------------------------------- actions
     void OnToucheMenu(InputAction.CallbackContext _) => Basculer();
 
-    /// <summary>Ouvre la page Menu pendant le jeu, ou referme le menu et reprend.</summary>
+    void OnToucheParametres(InputAction.CallbackContext _)
+    {
+        if (!Ouvert) OuvrirParametres();
+        else if (!EnTransition && PageActuelle == Page.Parametres && origine == Page.Aucune) Fermer(null);
+    }
+
+    /// <summary>Vrai pendant la partie (ou l'écran de fin), hors menu, fondu au noir et remise à zéro.</summary>
+    bool EnJeu => !Ouvert && !EnTransition && !guide.EnRelance && (plongee == null || !plongee.EnCours)
+        && (guide.PartieEnCours || guide.EtapeActuelle == GuideParcours.Etape.Fin);
+
+    void OuvrirEnJeu(Page p)
+    {
+        if (!EnJeu) return;
+        origine = Page.Aucune;
+        guide.Pause(true);
+        Aller(p);
+    }
+
+    void OuvrirPause() => OuvrirEnJeu(guide.PartieEnCours ? Page.Pause : Page.Menu);   // partie finie : rien à reprendre
+    void OuvrirParametres() => OuvrirEnJeu(Page.Parametres);
+
+    void AllerDepuis(Page p, Page depuis)
+    {
+        origine = depuis;
+        Aller(p);
+    }
+
+    void Revenir()
+    {
+        if (origine == Page.Aucune) Fermer(null);
+        else Aller(origine);
+    }
+
+    /// <summary>Ouvre la pause pendant le jeu, ou referme le menu et reprend.</summary>
     public void Basculer()
     {
-        if (EnTransition || guide.EnRelance || (plongee != null && plongee.EnCours)) return;
-        if (!Ouvert) { guide.Pause(true); Aller(Page.Menu); }
-        else if (guide.PartieEnCours || guide.EtapeActuelle == GuideParcours.Etape.Fin) Fermer(null);
+        if (!Ouvert) OuvrirPause();
+        else if (!EnTransition && (guide.PartieEnCours || guide.EtapeActuelle == GuideParcours.Etape.Fin)) Fermer(null);
     }
 
     void Jouer()
@@ -244,6 +319,8 @@ public class MenuPrincipal : MonoBehaviour
         if (nouvelle != null)
         {
             MettreAJourBoutons();
+            tailleDepart = ancienne != null ? ancienne.taille : nouvelle.taille;
+            tailleBut = nouvelle.taille;
             nouvelle.groupe.gameObject.SetActive(true);
             nouvelle.groupe.interactable = true;
             yield return Fondu(0f, 1f, nouvelle.groupe, ancienne == null);
@@ -261,16 +338,21 @@ public class MenuPrincipal : MonoBehaviour
         transition = null;
     }
 
+    Vector2 tailleDepart, tailleBut;
+    RectTransform Rect => (RectTransform)panneau.transform;
+
     IEnumerator Fondu(float de, float vers, CanvasGroup page, bool toutLePanneau)
     {
         for (float t = 0f; t < 1f; t += Time.unscaledDeltaTime / Mathf.Max(0.01f, dureeFondu))
         {
             float a = Mathf.SmoothStep(de, vers, t);
             page.alpha = a;
+            if (vers > de) Rect.sizeDelta = Vector2.Lerp(tailleDepart, tailleBut, a);
             if (toutLePanneau) Panneau(a);
             yield return null;
         }
         page.alpha = vers;
+        if (vers > de) Rect.sizeDelta = tailleBut;
         if (toutLePanneau) Panneau(vers);
     }
 
@@ -334,15 +416,13 @@ public class MenuPrincipal : MonoBehaviour
             foreach (var c in Simulateur.GetComponentsInChildren<Canvas>(true)) c.enabled = !actif;   // sa fenêtre d'aide
         if (actif)
         {
-            verrouAvant = Cursor.lockState; curseurAvant = Cursor.visible;
-            MontrerCurseur();
+            RendreCurseur();
             foreach (var m in nageur.GetComponentsInChildren<ControllerInputActionManager>(true))
                 foreach (var r in m.GetComponentsInChildren<Renderer>(true))
                     if (!r.forceRenderingOff && (r is LineRenderer || r.GetComponentInParent<XRBaseInteractor>(true) != null)) { r.forceRenderingOff = true; rayonsCaches.Add(r); }
         }
         else
         {
-            Cursor.lockState = verrouAvant; Cursor.visible = curseurAvant;
             foreach (var r in rayonsCaches) if (r) r.forceRenderingOff = false;
             rayonsCaches.Clear();
             EteindreSimulateur(false);
@@ -353,6 +433,38 @@ public class MenuPrincipal : MonoBehaviour
     {
         if (Cursor.lockState != CursorLockMode.None) Cursor.lockState = CursorLockMode.None;
         if (!Cursor.visible) Cursor.visible = true;
+    }
+
+    // La souris sert soit au curseur, soit au simulateur : la vue tourne clic droit enfoncé, une main bouge tant que le
+    // simulateur la tient (Maj gauche, Espace...). Le curseur est alors caché, puis revient où il était.
+    void PartagerSouris()
+    {
+        if (Simulateur == null || !Simulateur.enabled || Mouse.current == null) return;
+        bool besoin = Mouse.current.rightButton.isPressed || Simulateur.manipulatingLeftDevice || Simulateur.manipulatingRightDevice;
+        if (regarderClicDroit)
+        {
+            ActionSimulateur(Simulateur.manipulateHeadAction, false);   // sinon le clic droit tourne la tête sans les mains
+            ActionSimulateur(Simulateur.mouseDeltaAction, besoin);
+        }
+        if (besoin == sourisAuSimulateur) return;
+        if (!besoin) { RendreCurseur(); return; }
+        sourisAuSimulateur = true;
+        curseurAvant = Mouse.current.position.ReadValue();
+        Cursor.lockState = CursorLockMode.Locked;
+        Cursor.visible = false;
+    }
+
+    static void ActionSimulateur(InputActionReference r, bool active)
+    {
+        if (r == null || r.action == null || r.action.enabled == active) return;
+        if (active) r.action.Enable(); else r.action.Disable();
+    }
+
+    void RendreCurseur()
+    {
+        MontrerCurseur();
+        if (sourisAuSimulateur && Mouse.current != null) Mouse.current.WarpCursorPosition(curseurAvant);
+        sourisAuSimulateur = false;
     }
 
     // Retour dans la fenêtre du jeu (Alt+Tab) : Windows a pu cacher ou bloquer le curseur entre-temps.
@@ -399,6 +511,7 @@ public class MenuPrincipal : MonoBehaviour
         if (eteint) CouperCommandesSimulateur();
         if (gachetteEnAttente != null) { StopCoroutine(gachetteEnAttente); gachetteEnAttente = null; }
         s.enabled = !eteint;
+        if (!eteint) PartagerSouris();   // avant la première image : la vue ne doit pas suivre la souris
         if (!eteint && s.triggerAction != null) gachetteEnAttente = StartCoroutine(RendreGachette(s.triggerAction.action));
     }
 
@@ -417,28 +530,77 @@ public class MenuPrincipal : MonoBehaviour
     // Le panneau passe par-dessus l'image : ni barreau d'échelle ni animal ne peut le cacher.
     void PoserSurEcran()
     {
-        ecran = new GameObject("Menu à l'écran", typeof(Canvas)).GetComponent<Canvas>();
-        ecran.renderMode = RenderMode.ScreenSpaceOverlay;
-        ecran.sortingOrder = panneau.sortingOrder;
+        ecran = CreerEcran("Menu à l'écran", panneau.sortingOrder);
         var rect = (RectTransform)panneau.transform;
         rect.SetParent(ecran.transform, false);
         rect.anchorMin = rect.anchorMax = rect.pivot = new Vector2(0.5f, 0.5f);
         rect.anchoredPosition3D = Vector3.zero;
         rect.localRotation = Quaternion.identity;
+        ecranIcones = CreerEcran("Icônes à l'écran", icones.sortingOrder);
+        rect = (RectTransform)icones.transform;
+        rect.SetParent(ecranIcones.transform, false);
+        rect.anchorMin = rect.anchorMax = rect.pivot = Vector2.one;
+        rect.localRotation = Quaternion.identity;
         AjusterALEcran();
+    }
+
+    static Canvas CreerEcran(string nom, int ordre)
+    {
+        var c = new GameObject(nom, typeof(Canvas)).GetComponent<Canvas>();
+        c.renderMode = RenderMode.ScreenSpaceOverlay;
+        c.sortingOrder = ordre;
+        return c;
     }
 
     void AjusterALEcran()
     {
-        var rect = (RectTransform)panneau.transform;
         var vue = ecran.pixelRect;
-        rect.localScale = Vector3.one * Mathf.Min(partHauteur * vue.height / rect.rect.height, partLargeur * vue.width / rect.rect.width);
+        if (vue.height < 1f || vue.width < 1f) return;   // fenêtre réduite
+        Rect.localScale = Vector3.one * Mathf.Min(partHauteur * vue.height / 900f, partLargeur * vue.width / 1500f);   // pages de 1500 x 900
+        var coin = (RectTransform)icones.transform;
+        coin.localScale = Vector3.one * Mathf.Min(vue.height / 1080f, vue.width / 1400f);
+        coin.anchoredPosition3D = new Vector3(-24f, -20f, 0f) * coin.localScale.x;
+    }
+
+    // Avec un casque : au-dessus de la manette gauche, droit et tourné vers les yeux, à visée du rayon droit.
+    void PoserSurManette()
+    {
+        var cam = Camera.main;
+        if (manetteGauche == null || cam == null) return;
+        float u = nageur.transform.lossyScale.y;
+        Vector3 yeux = cam.transform.position;
+        Vector3 devant = Vector3.ProjectOnPlane(manetteGauche.position - yeux, Vector3.up);
+        var cap = devant.sqrMagnitude > 1e-6f * u * u ? Quaternion.LookRotation(devant) : icones.transform.rotation;
+        Vector3 place = manetteGauche.position + cap * auDessusManette * u;
+        icones.transform.SetPositionAndRotation(place, Quaternion.LookRotation(place - yeux));
+    }
+
+    // Echelle et balcon : le panneau se dessine par-dessus les montants, qui passent entre la manette et les yeux.
+    void DessinerDevant(bool devant)
+    {
+        if (iconesDevant == devant) return;
+        iconesDevant = devant;
+        if (matieresIcones == null)
+        {
+            matieresIcones = new List<Material>();
+            foreach (var g in icones.GetComponentsInChildren<Graphic>(true))
+            {
+                if (g is TMP_Text t) { matieresIcones.Add(t.fontMaterial); continue; }
+                g.material = new Material(g.material);
+                matieresIcones.Add(g.material);
+            }
+        }
+        foreach (var m in matieresIcones) m.SetInt(ZTestId, (int)(devant ? CompareFunction.Always : CompareFunction.LessEqual));
     }
 
     // La fenêtre peut changer de taille pendant que le menu est ouvert.
     void LateUpdate()
     {
-        if (ecran != null && panneau.gameObject.activeSelf) AjusterALEcran();
+        if (ecran != null) AjusterALEcran();
+        bool montrer = EnJeu;
+        if (icones.gameObject.activeSelf != montrer) icones.gameObject.SetActive(montrer);
+        if (!souris && montrer) { PoserSurManette(); DessinerDevant(nageur.EtatActuel != NageurLocomotion.Etat.Libre); }
+        if (souris && !joueurBloque) PartagerSouris();
         if (souris && joueurBloque) MontrerCurseur();   // le simulateur ou Windows a pu le cacher
     }
 }
