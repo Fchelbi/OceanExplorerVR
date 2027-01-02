@@ -28,7 +28,7 @@ public class CasqueOuSimulateur : MonoBehaviour
     }
 
     /// <summary>Vrai si un casque réel a été initialisé au lancement (OpenXR).</summary>
-    static bool VraiCasque()
+    public static bool VraiCasque()
     {
         var reglages = XRGeneralSettings.Instance;
         return reglages != null && reglages.Manager != null && reglages.Manager.activeLoader != null;
