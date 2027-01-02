@@ -31,6 +31,7 @@ public class BoueeTransition : MonoBehaviour
 
     void OnActive(BaseInteractionEventArgs args)
     {
+        if (MenuPrincipal.Ouvert) return;   // décor en pause
         if (plongee == null) plongee = FindAnyObjectByType<PlongeeSurface>();
         if (plongee == null) return;
         if (remonter) plongee.Remonter(); else plongee.Plonger();

@@ -16,6 +16,8 @@ public class SousTitres : MonoBehaviour
     float cible;
 
     public bool Visible => cible > 0.5f;
+    /// <summary>Vrai pendant la pause : caché, le texte en cours revient à la reprise.</summary>
+    public bool Suspendu { get; set; }
 
     void Awake()
     {
@@ -34,6 +36,7 @@ public class SousTitres : MonoBehaviour
 
     void Update()
     {
-        groupe.alpha = Mathf.MoveTowards(groupe.alpha, cible, Time.unscaledDeltaTime / Mathf.Max(0.01f, dureeFondu));
+        float voulu = Suspendu || !ReglagesJeu.SousTitres ? 0f : cible;
+        groupe.alpha = Mathf.MoveTowards(groupe.alpha, voulu, Time.unscaledDeltaTime / Mathf.Max(0.01f, dureeFondu));
     }
 }

@@ -58,6 +58,8 @@ public class NageurLocomotion : MonoBehaviour
 
     public enum Etat { Libre, Echelle, Balcon }
     public Etat EtatActuel { get; private set; } = Etat.Libre;
+    /// <summary>Menu ouvert : le joueur reste où il est, même au milieu de l'échelle.</summary>
+    public bool Bloque { get; set; }
     /// <summary>Vrai au-dessus de l'eau (règles de l'échelle actives).</summary>
     public bool EnSurface => plongee != null && echellePhare != null && plongee.EnSurface;
     /// <summary>Hauteur (monde) des pieds quand on marche sur le ponton.</summary>
@@ -131,6 +133,7 @@ public class NageurLocomotion : MonoBehaviour
     {
         var cam = Tete;
         if (cam == null) return;
+        if (Bloque) { boost = 0f; return; }
 
         // Accélération progressive
         float target = boostAction.IsPressed() ? 1f : 0f;

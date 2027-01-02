@@ -9,6 +9,7 @@ using UnityEngine.XR.Interaction.Toolkit.Transformers;
 /// - ailleurs que sur l'échelle : tenue normale de XRI, inchangée ;
 /// - pendant la montée : elle suit derrière et sous le joueur, du côté opposé à la tour (vue dégagée) ;
 /// - sur le balcon : portée devant la main, à hauteur de la lanterne.
+/// - menu ouvert : elle reste figée avec le décor, puis rejoint la main en douceur (la main a pu bouger).
 /// D'une place à l'autre, elle contourne le joueur sans jamais passer sur sa tête.
 /// Remplace le XRGeneralGrabTransformer que XRI ajoute d'habitude tout seul. A placer sur la boule.
 /// </summary>
@@ -25,22 +26,45 @@ public class BouleTenue : XRGeneralGrabTransformer
     public float devantMain = 2.2f;
     public float auDessusMain = 0.9f;
     public float dureePassage = 0.8f;
+    [Tooltip("Menu refermé : durée du retour vers la main (s).")]
+    public float dureeReprise = 0.5f;
 
     // place de la boule autour des yeux : x = angle (degrés), y = distance horizontale (m), z = hauteur (m)
     Vector3 actuelle, depart;
     float passage = 1f;
     NageurLocomotion.Etat etat = NageurLocomotion.Etat.Libre;
+    Pose figee;
+    bool enPause;
+    float reprise = 1f;
 
     public override void OnGrab(XRGrabInteractable grab)
     {
         base.OnGrab(grab);
         passage = 1f;
         etat = NageurLocomotion.Etat.Libre;
+        reprise = 1f;
+        enPause = false;
     }
 
     public override void Process(XRGrabInteractable grab, XRInteractionUpdateOrder.UpdatePhase phase, ref Pose pose, ref Vector3 taille)
     {
+        if (MenuPrincipal.Ouvert)
+        {
+            if (!enPause) { enPause = true; figee = new Pose(grab.transform.position, grab.transform.rotation); }
+            pose = figee;
+            return;
+        }
+        if (enPause) { enPause = false; reprise = 0f; }
         base.Process(grab, phase, ref pose, ref taille);
+        Placer(grab, phase, ref pose);
+        if (reprise >= 1f) return;
+        if (phase == XRInteractionUpdateOrder.UpdatePhase.Dynamic) reprise = Mathf.MoveTowards(reprise, 1f, Time.deltaTime / Mathf.Max(0.05f, dureeReprise));
+        float k = Mathf.SmoothStep(0f, 1f, reprise);
+        pose = new Pose(Vector3.Lerp(figee.position, pose.position, k), Quaternion.Slerp(figee.rotation, pose.rotation, k));
+    }
+
+    void Placer(XRGrabInteractable grab, XRInteractionUpdateOrder.UpdatePhase phase, ref Pose pose)
+    {
         if (nageur == null || nageur.echellePhare == null || !grab.isSelected || grab.firstInteractorSelecting is XRSocketInteractor) return;
         var cam = Camera.main;
         if (cam == null) return;

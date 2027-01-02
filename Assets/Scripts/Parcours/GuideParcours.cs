@@ -12,10 +12,11 @@ using TMPro;
 
 /// <summary>
 /// Expérience guidée : « Le phare s'est éteint. Rendez-lui sa lumière, puis plongez pour découvrir la vie marine. »
-/// 1. Accueil sur le ponton (titre, bouton Commencer, commandes).
+/// 1. Accueil sur le ponton : le MenuPrincipal affiche le titre puis le menu ; « Jouer » appelle Commencer().
 /// 2. Attraper la boule, 3. la poser dans la lanterne (le phare se rallume).
 /// 4. Plonger et découvrir 4 animaux en les visant avec le rayon de la manette.
 /// 5. Remonter : message de fin et bouton Recommencer.
+/// Pendant le jeu, le menu met le parcours en pause (Pause) : tout reprend ensuite au même endroit.
 /// L'objectif en cours est affiché dans un petit panneau attaché à la vue, avec une flèche ;
 /// une balise lumineuse marque la prochaine cible. Si le joueur n'avance pas pendant 30 s, l'aide est répétée.
 /// Les autres scripts (voix, sous-titres, sons) écoutent les événements EtapeChangee, AideRepetee et AnimalDecouvert.
@@ -41,8 +42,6 @@ public class GuideParcours : MonoBehaviour
     public bool viseTete;
 
     [Header("Interface")]
-    public Canvas panneauAccueil;
-    public Button boutonCommencer;
     public Canvas panneauFin;
     public Button boutonRecommencer;
     public Canvas hud;
@@ -74,8 +73,6 @@ public class GuideParcours : MonoBehaviour
     public bool voixAvecAide = true;
     [Tooltip("Sous-titres affichés pendant les voix (vide = pas de sous-titres).")]
     public SousTitres sousTitres;
-    [Tooltip("Attente (s) après le lancement avant la voix d'accueil.")]
-    public float delaiVoixAccueil = 1f;
     [Tooltip("Une étape doit durer ce temps (s) avant que sa voix parte (évite les changements d'un instant).")]
     public float delaiVoixEtape = 0.6f;
     [Tooltip("Boule lâchée : attente (s) avant de redire la voix de la boule (elle est peut-être en train de se poser dans la lanterne).")]
@@ -126,6 +123,14 @@ public class GuideParcours : MonoBehaviour
     bool voixJouee;          // une voix a été lancée et sa fin n'a pas encore été traitée
     float finVoix = -10f;
     bool blink;
+    float volumeVoix = 1f;       // volume réglé dans la scène, multiplié par le réglage du joueur
+    bool enPause, voixSuspendue, hudAvantPause, finAvantPause;
+    Coroutine pauseSocket;
+
+    /// <summary>Vrai entre « Jouer » et l'écran de fin.</summary>
+    public bool PartieEnCours => EtapeActuelle != Etape.Accueil && EtapeActuelle != Etape.Fin;
+    /// <summary>Vrai pendant la remise à zéro, avant que le parcours reparte.</summary>
+    public bool EnRelance { get; private set; }
 
     // ---------------------------------------------------------------- textes
     public static string Objectif(Etape e, int trouves, int total)
@@ -204,10 +209,9 @@ public class GuideParcours : MonoBehaviour
     {
         if (plongee == null) plongee = FindAnyObjectByType<PlongeeSurface>();
         if (echelle == null) echelle = FindAnyObjectByType<EchelleJoueur>();
-        if (boutonCommencer) boutonCommencer.onClick.AddListener(Commencer);
         if (boutonRecommencer) boutonRecommencer.onClick.AddListener(Recommencer);
+        if (sourceVoix) volumeVoix = sourceVoix.volume;
         foreach (var a in animaux) if (a) a.Decouvert = false;
-        Afficher(panneauAccueil, true);
         Afficher(panneauFin, false);
         Afficher(hud, false);
         if (carteAnimal) carteAnimal.SetActive(false);
@@ -217,31 +221,34 @@ public class GuideParcours : MonoBehaviour
         if (hud) { hudGroupe = hud.GetComponent<CanvasGroup>(); if (hudGroupe == null) hudGroupe = hud.gameObject.AddComponent<CanvasGroup>(); }
         EtapeActuelle = Etape.Accueil;
         CouperVoix();
-        VoixEtape(Etape.Accueil, delaiVoixAccueil);
         EtapeChangee?.Invoke(Etape.Accueil);
     }
 
     static void Afficher(Canvas c, bool v) { if (c) c.gameObject.SetActive(v); }
 
-    /// <summary>Bouton Commencer de l'accueil.</summary>
+    /// <summary>Voix d'accueil, quand la page de titre apparaît (marche aussi décor figé).</summary>
+    public void Accueillir() => VoixEtape(Etape.Accueil, 0f);
+
+    /// <summary>Lance le parcours (bouton Jouer du menu).</summary>
     public void Commencer()
     {
         if (EtapeActuelle != Etape.Accueil) return;
-        CouperVoix();   // la voix d'accueil s'arrête tout de suite
-        Afficher(panneauAccueil, false);
+        CouperVoix();
         Afficher(hud, true);
         Changer(phare && phare.Allume ? Etape.Plonger : Etape.Boule);
     }
 
     /// <summary>
-    /// Bouton Recommencer de l'écran de fin : remise à zéro douce, sans recharger la scène
+    /// Bouton Recommencer du menu et de l'écran de fin : remise à zéro douce, sans recharger la scène
     /// (les bancs de poissons créés au lancement restent en place) : la boule est lâchée et revient
-    /// flotter à sa place (le phare s'éteint), les animaux sont à redécouvrir, le joueur revient sur le ponton.
+    /// flotter à sa place (le phare s'éteint), les animaux sont à redécouvrir, le joueur revient sur le ponton,
+    /// puis le parcours repart au début.
     /// </summary>
     public void Recommencer()
     {
         CouperVoix();
-        StartCoroutine(SocketEnPause(4.5f));   // sinon le socket ressaisit aussitôt la boule lâchée
+        if (pauseSocket != null) StopCoroutine(pauseSocket);
+        pauseSocket = StartCoroutine(SocketEnPause(4.5f));   // sinon le socket ressaisit aussitôt la boule lâchée
         if (boule != null && boule.isSelected && boule.interactionManager != null)
             foreach (var i in boule.interactorsSelecting.ToArray())
                 boule.interactionManager.SelectExit(i, boule);
@@ -260,10 +267,46 @@ public class GuideParcours : MonoBehaviour
         if (balise) balise.Cacher();
         Afficher(panneauFin, false);
         Afficher(hud, false);
-        Afficher(panneauAccueil, true);
         EtapeActuelle = Etape.Accueil;
-        VoixEtape(Etape.Accueil, delaiVoixAccueil);   // comme au lancement
         EtapeChangee?.Invoke(Etape.Accueil);
+        if (!EnRelance) StartCoroutine(Relancer());
+    }
+
+    // Attend d'être sur le ponton (remontée écran noir) avant de relancer la première étape.
+    IEnumerator Relancer()
+    {
+        EnRelance = true;
+        yield return null;
+        while (plongee != null && (!plongee.EnSurface || plongee.EnCours))
+        {
+            if (!plongee.EnCours) plongee.Remonter();
+            yield return null;
+        }
+        EnRelance = false;
+        Commencer();
+    }
+
+    /// <summary>
+    /// Menu ouvert pendant la partie : la voix s'arrête où elle en est, l'aide ne se répète plus et les panneaux
+    /// sont cachés. Les délais s'arrêtent avec le temps du jeu (voir MenuPrincipal.Figer) : tout continue ensuite au même endroit.
+    /// </summary>
+    public void Pause(bool pause)
+    {
+        if (pause == enPause) return;
+        enPause = pause;
+        if (sousTitres) sousTitres.Suspendu = pause;
+        if (pause)
+        {
+            voixSuspendue = VoixEnCours;
+            if (voixSuspendue) sourceVoix.Pause();
+            hudAvantPause = hud && hud.gameObject.activeSelf; finAvantPause = panneauFin && panneauFin.gameObject.activeSelf;
+            Afficher(hud, false); Afficher(panneauFin, false);
+            return;
+        }
+        if (voixSuspendue) sourceVoix.UnPause();
+        voixSuspendue = false;
+        if (hudAvantPause) Afficher(hud, true);
+        if (finAvantPause) Afficher(panneauFin, true);
     }
 
     void Changer(Etape e)
@@ -289,7 +332,7 @@ public class GuideParcours : MonoBehaviour
         if (c == null || sourceInterface == null) return;
         if (!prioritaire && Time.unscaledTime - dernierSon < 1.2f) return;   // pas de superposition gênante
         if (prioritaire) sourceInterface.Stop();
-        sourceInterface.PlayOneShot(c, volumeInterface);
+        sourceInterface.PlayOneShot(c, volumeInterface * ReglagesJeu.VolumeEffets);
         dernierSon = Time.unscaledTime;
     }
 
@@ -316,7 +359,7 @@ public class GuideParcours : MonoBehaviour
     }
 
     /// <summary>Arrête la voix en cours et oublie celles qui attendent.</summary>
-    void CouperVoix()
+    public void CouperVoix()
     {
         fileVoix.Clear();
         if (sourceVoix != null) sourceVoix.Stop();
@@ -373,6 +416,8 @@ public class GuideParcours : MonoBehaviour
 
     void Update()
     {
+        if (sourceVoix) sourceVoix.volume = volumeVoix * ReglagesJeu.VolumeVoix;
+        if (enPause) return;
         AvancerVoix();
         if (EtapeActuelle == Etape.Accueil || EtapeActuelle == Etape.Fin) return;
         bool surface = plongee == null || plongee.EnSurface;

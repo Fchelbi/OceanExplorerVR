@@ -45,6 +45,8 @@ public class PlongeeSurface : MonoBehaviour
     float prochain;
 
     public bool EnSurface => enSurface;
+    /// <summary>Vrai pendant la transition (fondu au noir).</summary>
+    public bool EnCours => enCours;
 
     void Start()
     {
@@ -96,7 +98,8 @@ public class PlongeeSurface : MonoBehaviour
         enCours = false;
     }
 
-    void Fondu(float a)
+    /// <summary>Ecran noir : 0 = transparent, 1 = noir.</summary>
+    public void Fondu(float a)
     {
         if (fondu == null) return;
         fondu.enabled = a > 0.001f;
