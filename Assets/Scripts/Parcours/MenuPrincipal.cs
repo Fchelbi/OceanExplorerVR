@@ -18,7 +18,7 @@ using UnityEngine.XR.Interaction.Toolkit.UI;
 /// confirmation avant de quitter. Un seul panneau, enfant du XR Origin, de la même taille pour toutes les pages.
 /// - Avec un casque : il reste face au joueur (PanneauSuivi), même taille ressentie aux deux échelles ; rayon et gâchette.
 /// - Sans casque : il est affiché par-dessus l'image, centré, et occupe environ 80 % de sa hauteur ; on clique à la souris. Le
-///   simulateur XR est coupé (ni souris ni clavier), les manettes sont cachées, et tout revient en jeu.
+///   simulateur XR est coupé (ni souris ni clavier), les manettes restent visibles mais figées, sans rayon ; tout revient en jeu.
 /// Pendant le jeu, le bouton Menu de la manette gauche ou la touche P l'ouvre et le referme.
 /// Tant qu'il est ouvert, le temps du jeu est arrêté (Time.timeScale = 0) : décor figé et légèrement assombri,
 /// parcours en pause. Le casque, les manettes, les rayons et le menu suivent le temps réel. Le joueur ne se déplace pas
@@ -87,9 +87,10 @@ public class MenuPrincipal : MonoBehaviour
     bool joueurBloque;
     bool souris;          // sans casque : clic direct à la souris
     Canvas ecran;         // sans casque : porte le panneau par-dessus l'image
-    readonly List<Renderer> mainsCachees = new List<Renderer>();
+    readonly List<Renderer> rayonsCaches = new List<Renderer>();
     CursorLockMode verrouAvant;
     bool curseurAvant;
+    Coroutine gachetteEnAttente;
     MaterialPropertyBlock bloc;
     static readonly int AlphaId = Shader.PropertyToID("_Alpha");
 
@@ -324,7 +325,7 @@ public class MenuPrincipal : MonoBehaviour
     }
 
     // ---------------------------------------------------------------- sans casque
-    // Curseur libre, manettes cachées et rayons sans effet sur les boutons. En jeu, tout redevient comme avant.
+    // Curseur libre ; les manettes restent visibles, figées, sans rayon ni effet sur les boutons. En jeu, tout redevient comme avant.
     void ModeSouris(bool actif)
     {
         foreach (var m in nageur.GetComponentsInChildren<NearFarInteractor>(true)) m.enableUIInteraction = !actif;
@@ -334,18 +335,32 @@ public class MenuPrincipal : MonoBehaviour
         if (actif)
         {
             verrouAvant = Cursor.lockState; curseurAvant = Cursor.visible;
-            Cursor.lockState = CursorLockMode.None; Cursor.visible = true;
+            MontrerCurseur();
             foreach (var m in nageur.GetComponentsInChildren<ControllerInputActionManager>(true))
                 foreach (var r in m.GetComponentsInChildren<Renderer>(true))
-                    if (!r.forceRenderingOff) { r.forceRenderingOff = true; mainsCachees.Add(r); }
+                    if (!r.forceRenderingOff && (r is LineRenderer || r.GetComponentInParent<XRBaseInteractor>(true) != null)) { r.forceRenderingOff = true; rayonsCaches.Add(r); }
         }
         else
         {
             Cursor.lockState = verrouAvant; Cursor.visible = curseurAvant;
-            foreach (var r in mainsCachees) if (r) r.forceRenderingOff = false;
-            mainsCachees.Clear();
+            foreach (var r in rayonsCaches) if (r) r.forceRenderingOff = false;
+            rayonsCaches.Clear();
             EteindreSimulateur(false);
         }
+    }
+
+    static void MontrerCurseur()
+    {
+        if (Cursor.lockState != CursorLockMode.None) Cursor.lockState = CursorLockMode.None;
+        if (!Cursor.visible) Cursor.visible = true;
+    }
+
+    // Retour dans la fenêtre du jeu (Alt+Tab) : Windows a pu cacher ou bloquer le curseur entre-temps.
+    void OnApplicationFocus(bool present)
+    {
+        if (!present || !souris || !joueurBloque) return;
+        Cursor.visible = false;   // oblige Unity à le redemander à Windows
+        MontrerCurseur();
     }
 
     // Le module d'interface ne recalcule le survol que si la souris bouge : sans cela, un bouton qui apparaît sous
@@ -382,7 +397,20 @@ public class MenuPrincipal : MonoBehaviour
         var s = Simulateur;
         if (!souris || s == null || s.enabled == !eteint) return;
         if (eteint) CouperCommandesSimulateur();
+        if (gachetteEnAttente != null) { StopCoroutine(gachetteEnAttente); gachetteEnAttente = null; }
         s.enabled = !eteint;
+        if (!eteint && s.triggerAction != null) gachetteEnAttente = StartCoroutine(RendreGachette(s.triggerAction.action));
+    }
+
+    // Le clic gauche est aussi la gâchette simulée : elle ne revient qu'une fois le clic sur « Jouer » terminé
+    // (bouton relâché, et le temps d'un double clic), pour ne rien déclencher dans le jeu.
+    IEnumerator RendreGachette(InputAction gachette)
+    {
+        gachette.Disable();
+        float debut = Time.unscaledTime;
+        while (Time.unscaledTime - debut < 0.25f || (Mouse.current != null && Mouse.current.leftButton.isPressed)) yield return null;
+        gachette.Enable();
+        gachetteEnAttente = null;
     }
 #pragma warning restore CS0618
 
@@ -411,5 +439,6 @@ public class MenuPrincipal : MonoBehaviour
     void LateUpdate()
     {
         if (ecran != null && panneau.gameObject.activeSelf) AjusterALEcran();
+        if (souris && joueurBloque) MontrerCurseur();   // le simulateur ou Windows a pu le cacher
     }
 }
